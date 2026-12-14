@@ -12,6 +12,13 @@ class WPEditor
     const TINYMCE_PLUGIN_NAME = 'post_snippets';
 
     /**
+     * Snippets loaded for the editor UI, cached for the current request.
+     *
+     * @var array|null
+     */
+    private $editor_snippets = null;
+
+    /**
      * Encode a snippet value so it is safe to embed in an inline script.
      *
      * @param string $value Snippet content or shortcode.
@@ -27,15 +34,7 @@ class WPEditor
 
     public function __construct()
     {
-        // TinyMCE button must not appear in description editor of ps code, css and js edit pages. 
-        $page = isset($_REQUEST['page']) ? sanitize_text_field( $_REQUEST['page'] ) :''; 
-        if (
-            'post-snippets-edit'!= $page && 
-            'post-snippets-edit-css'!= $page &&
-            'post-snippets-edit-js'!= $page) {  
-              // Add TinyMCE button   
-            add_action('init', array(&$this, 'addTinymceButton'));
-        }
+        add_action( 'current_screen', array( $this, 'register_editor_integration' ) );
         // Add Editor QuickTag button:
         add_action(
             'admin_print_footer_scripts',
@@ -43,12 +42,7 @@ class WPEditor
             100
         );
 
-        add_action('admin_head', array(&$this, 'jqueryUiDialog'));
-        add_action('admin_footer', array(&$this, 'addJqueryUiDialog'));
-
-        // Adds the JS and HTML code in the header and footer for the jQuery
-        // insert UI dialog in the editor
-        add_action('admin_init', array(&$this, 'enqueueAssets'));
+        add_action('current_screen', array(&$this, 'registerEditorUiHooks'));
     }
 
 
@@ -64,6 +58,22 @@ class WPEditor
      *
      * @since   Post Snippets 1.8.7
      */
+    /**
+     * Add the editor button after WordPress knows which admin screen is open.
+     *
+     * @param \WP_Screen $screen Current screen.
+     * @return void
+     */
+    public function register_editor_integration( $screen )
+    {
+        $screen_id = ( is_object( $screen ) && isset( $screen->id ) ) ? $screen->id : '';
+        if ( false !== strpos( $screen_id, 'post-snippets-edit' ) ) {
+            return;
+        }
+
+        $this->addTinymceButton();
+    }
+
     public function addTinymceButton()
     {
         // Don't bother doing this stuff if the current user lacks permissions
@@ -169,6 +179,40 @@ class WPEditor
     // -------------------------------------------------------------------------
 
     /**
+     * Register editor UI assets and dialog hooks only on screens that use an editor.
+     *
+     * @param \WP_Screen $screen Current admin screen.
+     */
+    public function registerEditorUiHooks($screen)
+    {
+        $screen_id = ( is_object( $screen ) && isset( $screen->id ) ) ? $screen->id : '';
+        $is_post_snippets_page = ( '' !== $screen_id && false !== strpos( $screen_id, 'post-snippets' ) );
+
+        if ($is_post_snippets_page) {
+            $this->enqueuePluginStyles();
+            return;
+        }
+
+        if (!$this->isEditingPost()) {
+            return;
+        }
+
+        $this->enqueueAssets();
+        add_action('admin_head', array(&$this, 'jqueryUiDialog'));
+        add_action('admin_footer', array(&$this, 'addJqueryUiDialog'));
+    }
+
+    /**
+     * Styles used by Post Snippets admin screens and the editor insert dialog.
+     */
+    private function enqueuePluginStyles()
+    {
+        $style_url = plugins_url('/assets/post-snippets.css', \PostSnippets::FILE);
+        wp_register_style('post-snippets', $style_url, false, POST_SNIPPETS_VERSION);
+        wp_enqueue_style('post-snippets');
+    }
+
+    /**
      * Enqueues the necessary scripts and styles for the plugins
      *
      * @since       Post Snippets 1.7
@@ -178,11 +222,36 @@ class WPEditor
         wp_enqueue_script('jquery-ui-dialog');
         wp_enqueue_script('jquery-ui-tabs');
         wp_enqueue_style('wp-jquery-ui-dialog');
+        $this->enqueuePluginStyles();
+    }
 
-        # Adds the CSS stylesheet for the jQuery UI dialog
-        $style_url = plugins_url('/assets/post-snippets.css', \PostSnippets::FILE);
-        wp_register_style( 'post-snippets', $style_url, false, PS_VERSION );
-        wp_enqueue_style('post-snippets');
+    /**
+     * Load snippets for the editor dialog once per request.
+     *
+     * @return array
+     */
+    private function getEditorSnippets()
+    {
+        if ($this->editor_snippets !== null) {
+            return $this->editor_snippets;
+        }
+
+        global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
+        $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
+        $snippets = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i', $table_name ), ARRAY_A );
+
+        $this->editor_snippets = apply_filters('post_snippets_snippets_list', $snippets);
+
+        if (!is_array($this->editor_snippets)) {
+            $this->editor_snippets = array();
+        }
+
+        return $this->editor_snippets;
     }
 
     /**
@@ -195,17 +264,14 @@ class WPEditor
         if (!$this->isEditingPost()) {
             return;
         }
-        global $wpdb;
-        $table_name         = $wpdb->prefix.\PostSnippets::TABLE_NAME;
-        $snippets = $wpdb->get_results($wpdb->prepare("SELECT * from %1s", $table_name ), ARRAY_A );
 
-        //Let other plugins change the snippets array
-        $snippets = apply_filters('post_snippets_snippets_list', $snippets);
+        $snippets = $this->getEditorSnippets();
 
         $snippetStack = array();
 
 	  if (!empty($snippets) && is_array($snippets) || is_object($snippets)) {
 		    foreach ( $snippets as $key => $snippet ) {
+                $js_key = absint( $key );
 			    if ( isset($snippet['snippet_shortcode']) && ! empty($snippet['snippet_shortcode']) && $snippet['snippet_shortcode'] == 1) {
 				    # Build a long string of the variables, ie: varname1={varname1} varname2={varname2}
 				    # so {varnameX} can be replaced at runtime.
@@ -218,25 +284,21 @@ class WPEditor
                         }
                     }
 				    $shortcode = $snippet['snippet_title'] . $variables;
-                    array_push( $snippetStack, "var postsnippet_{$key} = " . $this->encodeSnippetForInlineScript( '[' . $shortcode . ']' ) . ";\n" );
+                    array_push( $snippetStack, array( 'key' => $js_key, 'value' => '[' . $shortcode . ']' ) );
 			    } else if(isset($snippet['snippet_content'])) {
 				    // To use $snippet is probably not a good naming convention here.
 				    // rename to js_snippet or something?
                     $snippet = stripslashes( $snippet['snippet_content'] );
 				    # Print out the variable containing the snippet
-                    array_push( $snippetStack, "var postsnippet_{$key} = " . $this->encodeSnippetForInlineScript( $snippet ) . ";\n" );
+                    array_push( $snippetStack, array( 'key' => $js_key, 'value' => $snippet ) );
 			    }
 		    }
 	    }
         ?>
 
         <?php
-        $data = array(
-            'methods' => $this,
-            'snippets' => $snippets,
-            'snippetStack' => $snippetStack
-        );
-        echo View::render('jquery_ui_dialog_head', $data);
+        include dirname( __DIR__, 2 ) . '/views/jquery_ui_dialog_head.php';
+        post_snippets_dialog_head( $snippets, $snippetStack );
     }
 
     /**
@@ -253,16 +315,9 @@ class WPEditor
             return;
         }
 
-        global $wpdb;
-        $table_name         = $wpdb->prefix.\PostSnippets::TABLE_NAME;
-        $snippets = $wpdb->get_results($wpdb->prepare("SELECT * from %1s", $table_name ), ARRAY_A );
-
-
-        //Let other plugins change the snippets array
-        $snippets = apply_filters('post_snippets_snippets_list', $snippets);
-        $data = array('snippets' => $snippets);
-
-        echo View::render('jquery_ui_dialog_footer', $data);
+        $snippets = $this->getEditorSnippets();
+        include dirname( __DIR__, 2 ) . '/views/jquery_ui_dialog_footer.php';
+        post_snippets_dialog_footer( $snippets );
     }
 
     /**
@@ -272,29 +327,43 @@ class WPEditor
      */
     protected function isEditingPost()
     {
+        if (!is_admin()) {
+            return false;
+        }
+
         $settings = get_option(\PostSnippets::SETTINGS);
         $exclude = isset($settings['exclude_from_custom_editors']) ?
             $settings['exclude_from_custom_editors'] :
             false;
 
-        // If we are not excluding from custom editors, always return true.
-        if (!$exclude) {
-            return true;
-        }
-
-        // If get_current_screen doesn't exist, we're on the frontend,
-        // so return false, as it's then definately a custom editor
         if (function_exists('get_current_screen')) {
             $screen = get_current_screen();
         } else {
             $screen = false;
         }
 
-        if ( isset($screen) && $screen->is_block_editor() && $screen->post_type !='post' && $screen->post_type!='page') {
-            add_filter('allowed_block_types_all', 'ps_block_remove_from_gutenbergEditor', 10, 2);
-       }
+        if (is_object($screen) && $screen->is_block_editor() && $screen->post_type != 'post' && $screen->post_type != 'page') {
+            add_filter('allowed_block_types_all', 'post_snippets_exclude_block_from_editor', 10, 2);
+        }
 
-        return is_object($screen) ? ( $screen->post_type == 'post' || $screen->post_type == 'page') : false;
+        $screen_id = ( is_object( $screen ) && isset( $screen->id ) ) ? $screen->id : '';
+        if ( '' !== $screen_id && false !== strpos( $screen_id, 'post-snippets' ) ) {
+            return false;
+        }
+
+        if (!is_object($screen)) {
+            return false;
+        }
+
+        if ($exclude) {
+            return ($screen->post_type == 'post' || $screen->post_type == 'page');
+        }
+
+        if ($screen->base === 'post' || !empty($screen->is_block_editor)) {
+            return true;
+        }
+
+        return false;
     }
 
     /**

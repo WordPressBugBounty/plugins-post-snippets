@@ -328,7 +328,7 @@ msgid "Post Snippets"
 msgstr "Príspevok úryvky"
 
 #. Plugin URI of the plugin/theme
-msgid "https://code.bitbebop.com/wordpress/post-snippets/"
+msgid "https://www.postsnippets.com/"
 msgstr "https://www.postsnippets.com/"
 
 #. Description of the plugin/theme
@@ -342,9 +342,9 @@ msgstr ""
 "súčiastok úryvok na vložiť. Úryvky možno vložiť ako-je, alebo ako shortcodes."
 
 #. Author of the plugin/theme
-msgid "Johan Steen"
-msgstr "GreenTreeLabs"
+msgid "Postsnippets"
+msgstr "Postsnippets"
 
 #. Author URI of the plugin/theme
-msgid "https://code.bitbebop.com/"
+msgid "https://www.postsnippets.com/"
 msgstr "https://www.postsnippets.com/"

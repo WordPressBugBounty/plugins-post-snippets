@@ -1,5 +1,8 @@
 <?php 
 if ( ! defined( 'ABSPATH' ) ) exit;
+
+if ( ! function_exists( 'post_snippets_render_admin_snippets_form' ) ) {
+function post_snippets_render_admin_snippets_form() {
 ?>
 
 <form method="post" action="" class="post-snippets-wrap">
@@ -21,7 +24,7 @@ wp_nonce_field( 'update_snippets', 'update_snippets_nonce' );
     false
 );
 ?>
-	<a href="#" class="button" data-ps-download><i class="wp-ps-cloud-download"></i> Download snippets</a>
+	<a href="#" class="button" data-ps-download><span class="dashicons dashicons-download" aria-hidden="true"></span> <?php esc_html_e( 'Download snippets', 'post-snippets' ); ?></a>
     </div>
 
 	<div>
@@ -35,12 +38,12 @@ wp_nonce_field( 'update_snippets', 'update_snippets_nonce' );
             <th scope="col" class="text-right expand-collapse">
                 <a href="#" class="expand-all">
                     <?php 
-_e( 'Expand All', 'post-snippets' );
+esc_html_e( 'Expand All', 'post-snippets' );
 ?>
                 </a>
                 <a href="#" class="collapse-all">
                     <?php 
-_e( 'Collapse All', 'post-snippets' );
+esc_html_e( 'Collapse All', 'post-snippets' );
 ?>
                 </a>
             </th>
@@ -51,10 +54,10 @@ _e( 'Collapse All', 'post-snippets' );
     <div class="post-snippets post-snippets-list post-snippets-list-empty" style="display: none;">
         <p>
             <?php 
-echo  __( 'You\'ve just installed Post Snippets, awesome!', 'post-snippets' ) ;
+echo esc_html__( 'You\'ve just installed Post Snippets, awesome!', 'post-snippets' );
 ?><br />
             <?php 
-echo  __( 'Click "Add New Snippet" to create your first snippet or read the documentation at the top right under "Help".', 'post-snippets' ) ;
+echo esc_html__( 'Click "Add New Snippet" to create your first snippet or read the documentation at the top right under "Help".', 'post-snippets' );
 ?>
         </p>
     </div>
@@ -128,14 +131,14 @@ if ( !empty($snippets) ) {
         ?>" class="snippet" name="<?php 
         echo  "snippets[".esc_attr($key)."][snippet]" ;
         ?>" class="large-text" style='width: 100%;' rows="5"><?php 
-        echo  htmlspecialchars( $snippet['snippet'], ENT_NOQUOTES ) ;
+        echo esc_textarea( $snippet['snippet'] );
         ?></textarea>
 
                                 <?php 
         ?>
 
                                 <?php 
-        _e( 'Description', 'post-snippets' );
+        esc_html_e( 'Description', 'post-snippets' );
         ?>:
                                 <input type='text' style='width: 100%;' id="description-<?php 
         echo  esc_attr($key) ;
@@ -143,13 +146,13 @@ if ( !empty($snippets) ) {
         echo  "snippets[".esc_attr($key)."][description]" ;
         ?>" value='<?php 
         if ( isset( $snippet['description'] ) ) {
-            echo  esc_html( $snippet['description'] ) ;
+            echo esc_attr( $snippet['description'] );
         }
         ?>'/>
 								<a style="margin-top:6px" href="#" data-save-snippet="<?php 
         echo  esc_attr($key) ;
         ?>" class="button-primary"><?php 
-        _e( 'Save', 'post-snippets' );
+        esc_html_e( 'Save', 'post-snippets' );
         ?></a>
 								<span id="saved-success-<?php 
         echo  esc_attr($key) ;
@@ -182,7 +185,7 @@ if ( !empty($snippets) ) {
                             </label>
 
                             <br/><strong><?php 
-        _e( 'Shortcode Options:', 'post-snippets' );
+        esc_html_e( 'Shortcode Options:', 'post-snippets' );
         ?></strong><br/>
                             <?php 
         
@@ -232,56 +235,63 @@ if ( !empty($snippets) ) {
 
 
 <div id="delete-confirm" title="<?php 
-_e( 'Confirm', 'post-snippets' );
+esc_attr_e( 'Confirm', 'post-snippets' );
 ?>" style="display:none;">
   <p><span class="dashicons dashicons-warning" style="float:left; margin-right:12px;"></span>
   <?php 
-_e( 'Do you wan to delete snippet', 'post-snippets' );
+esc_html_e( 'Do you wan to delete snippet', 'post-snippets' );
 ?>: <strong></strong>?
 </div>
 
 <div id="sync-up-confirm" title="<?php 
-_e( 'Confirm', 'post-snippets' );
+esc_attr_e( 'Confirm', 'post-snippets' );
 ?>" style="display:none;">
   <p><span class="dashicons dashicons-warning" style="float:left; margin-right:12px;"></span>
   <?php 
-_e( 'Do you want to upload the snippet', 'post-snippets' );
+esc_html_e( 'Do you want to upload the snippet', 'post-snippets' );
 ?>: <strong></strong> <?php 
-_e( 'in your snippets cloud?', 'post-snippets' );
+esc_html_e( 'in your snippets cloud?', 'post-snippets' );
 ?>
 </div>
 
 <div id="sync-up-success" title="<?php 
-_e( 'Success', 'post-snippets' );
+esc_attr_e( 'Success', 'post-snippets' );
 ?>" style="display:none;">
   <p><span class="dashicons dashicons-thumbs-up" style="float:left; margin-right:12px;"></span>
   <?php 
-_e( 'Snippet successfully saved!', 'post-snippets' );
+esc_html_e( 'Snippet successfully saved!', 'post-snippets' );
 ?>
 </div>
 
 <div id="sync-success" title="<?php 
-_e( 'Success', 'post-snippets' );
+esc_attr_e( 'Success', 'post-snippets' );
 ?>" style="display:none;">
   <p><span class="dashicons dashicons-thumbs-up" style="float:left; margin-right:12px;"></span>
   <?php 
-_e( 'Snippet successfully downloaded!', 'post-snippets' );
+esc_html_e( 'Snippet successfully downloaded!', 'post-snippets' );
 ?>
 </div>
 
 <div id="sync-up-error" title="<?php 
-_e( 'Error', 'post-snippets' );
+esc_attr_e( 'Error', 'post-snippets' );
 ?>" style="display:none;">
   <p><span class="dashicons dashicons-warning" style="float:left; margin-right:12px;"></span>
   <p data-error></p>
 </div>
 
 <div id="sync-update-confirm" title="<?php 
-_e( 'Confirm', 'post-snippets' );
+esc_attr_e( 'Confirm', 'post-snippets' );
 ?>" style="display:none;">
   <p><span class="dashicons dashicons-warning" style="float:left; margin-right:12px;"></span>
   <?php 
-_e( 'A snippet with title <strong data-title></strong> already exists in your online library:', 'post-snippets' );
+echo wp_kses(
+    __( 'A snippet with title <strong data-title></strong> already exists in your online library:', 'post-snippets' ),
+    array(
+        'strong' => array(
+            'data-title' => true,
+        ),
+    )
+);
 ?>
   <div class='snippet'>
 	  <p><b>Title</b>: <span data-title></span></p>
@@ -293,7 +303,7 @@ _e( 'A snippet with title <strong data-title></strong> already exists in your on
 </div>
 
 <div id="sync-down-list" title="<?php 
-_e( 'Donwload your snippets', 'post-snippets' );
+esc_attr_e( 'Donwload your snippets', 'post-snippets' );
 ?>">
 	<p class="message"></p>
 	<table class="wp-list-table widefat striped">
@@ -301,16 +311,16 @@ _e( 'Donwload your snippets', 'post-snippets' );
 			<tr>
 				<td class="manage-column column-cb"><input type='checkbox' data-toggle-all></td>
 				<th class=""><?php 
-_e( 'Title', 'post-snippets' );
+esc_html_e( 'Title', 'post-snippets' );
 ?></th>
 				<th><?php 
-_e( 'Description', 'post-snippets' );
+esc_html_e( 'Description', 'post-snippets' );
 ?></th>
 				<th><?php 
-_e( 'Variables', 'post-snippets' );
+esc_html_e( 'Variables', 'post-snippets' );
 ?></th>
 				<th><?php 
-_e( 'Snippet', 'post-snippets' );
+esc_html_e( 'Snippet', 'post-snippets' );
 ?></th>
 			</tr>
 		</thead>
@@ -341,3 +351,7 @@ _e( 'Snippet', 'post-snippets' );
 ?>
 	</div>
 </form>
+<?php
+}
+}
+post_snippets_render_admin_snippets_form();

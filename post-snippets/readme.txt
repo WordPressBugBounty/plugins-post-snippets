@@ -1,14 +1,14 @@
-=== Post Snippets - Custom WordPress Code Snippets Customizer ===
+=== Post Snippets ===
 Contributors: wpexpertsio
-Tags: custom snippet, custom shortcode, snippet, snippets, shortcode
-Requires at least: 5.3
+Tags: snippets, shortcodes, reusable content, html, php
+Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 4.2.4
-License: GPLv2 or later
-License URI: http://www.gnu.org/licenses/gpl-2.0.html
+Stable tag: 4.2.6
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Create WordPress custom snippets shortcodes and reusable content and insert them in into your posts and pages.
+Create reusable snippets and insert them into your posts and pages.
 
 == Description ==
 
@@ -28,18 +28,41 @@ Create WordPress custom snippets shortcodes and reusable content and insert them
 * **Documentation** Full documentation is available directly from the help panel in the plugin (top right in WordPress).
 * **Uninstall** If you delete the plugin from your plugins panel it cleans up all data it has created in the WordPress database.
 * **AI Chatbot Integration** A built-in AI assistant to help you write and debug snippets directly from the post editor settings and custom code pages.
+* **Snippet duplication** Duplicate snippets from the snippets list and editor.
+* **Gutenberg block** Insert and preview snippets from the block editor.
+* **Snippet type** Create Custom Code, Custom CSS, and Custom JS snippets.
 
-= Premium Features =
-* **Snippet duplication** Easily duplicate shortcode snippets and insert them into posts and pages.
+= Additional features in Post Snippets Pro =
+Additional paid features are provided by a separate plugin, not by unlocking code in this WordPress.org plugin. See [pricing](https://postsnippets.com/#pricing).
+* **REST API** Token-protected REST endpoints to create, update, delete, and list snippets.
 * **Rich Text Editor** Use Post Snippets’ built-in Rich Text editor to customize your snippets however you want.
 * **Snippets Order** Change the order of your snippets simply by using the drag and drop functionality.
-* **Rest API** Allow anyone the right to add, edit, update and delete any snippet without providing them admin access.
 * **Tags** Use the tags feature to add multiple tags and filter different snippets by using tags.
 * **Cloud snippet** Save, edit, download, and delete snippets directly on the cloud by using the cloud snippets feature.
-* **Gutenberg Block Editor Support** Gutenberg block types can support any number of built-in core features such as name, icon, description, category and more.
-* **Snippet type** Display the snippet types (PHP, JS, CSS) by adding a column in the snippet listing page.
-* **The Gutenberg editor** integrates source code snippets block to insert and preview selected snippet's code on the front-end without execution.
-* **Elementor editor** adds a post-snippet block for inserting snippets with PHP execution, formatting, shortcode support, and a Post Snippet source block to showcase snippet source code. 
+* **Elementor editor** adds a post-snippet block for inserting snippets with PHP execution, formatting, shortcode support, and a Post Snippet source block to showcase snippet source code.
+
+= External services =
+
+This plugin can connect to third-party services. None of these connections are required for creating and inserting snippets.
+
+**Freemius**
+Used for optional account, licensing, and upgrade prompts for the separate Post Snippets Pro plugin.
+Data may include site URL, plugin version, and (if you opt in) admin email and usage environment.
+This only happens after you choose to opt in or interact with Freemius screens.
+Terms of use: https://freemius.com/terms/
+Privacy policy: https://freemius.com/privacy/
+
+**AI chatbot**
+Used only when you send a message in the AI Chatbot.
+The prompt and conversation are sent through the AI provider connected in WordPress (Settings, Connectors).
+That provider's own terms and privacy policy apply.
+
+**MailerLite**
+Used only if you submit the optional newsletter form in wp-admin.
+The email address you enter (and an approximate snippet count) is sent to MailerLite to subscribe you to Post Snippets updates.
+The form is not submitted automatically.
+Terms of use: https://www.mailerlite.com/legal/terms-of-service
+Privacy policy: https://www.mailerlite.com/legal/privacy-policy
 
 = Technical Documentation =
 To obtain more information, including instructions for plugin installation, we recommend referring to our technical [documentation](https://postsnippets.com/documentation/) page on Post Snippets. Additionally, to stay informed about the latest plugin updates, enhancements, and relevant news, you can always visit our [Post Snippets blog.](https://postsnippets.com/blog/)
@@ -50,13 +73,10 @@ To get your queries resolved related to Post Snippets, you can always take help 
 = Pricing Plans =
 Post Snippets offers budget-friendly pricing options that complement your business needs. See the pricing plan details [here.](https://postsnippets.com/#pricing)
 
-
-== Installation ==
-
 = Requirements =
 
-* PHP version 7 or greater.
-* WordPress version 5.8 or greater.
+* PHP version 8.0 or greater.
+* WordPress version 6.2 or greater.
 
 = Automatic installation =
 
@@ -88,7 +108,7 @@ plugin administration screen (top right corner of WordPress).
 
 = Why does importing Snippets on a Multisite installation fail? =
 
-Uploading of zip files must be allowed, enable this in Sites Network Admin > Settings > Upload Settings > Upload file types.
+Import reads a JSON export from PHP's temporary upload and saves the snippets in the database. It does not extract a zip or write snippet files into the uploads directory. The file must be a post-snippets-export.json file from this plugin, and your account needs permission to manage snippets.
 
 = How can I use the content in an enclosed shortcode? =
 
@@ -113,7 +133,33 @@ your clients to be able to use PHP code in a post snippet.
 4. Example of an inserted snippet, with optional variables.
 5. Easy to access inline documentation (top right 'Help' button in WordPress).
 
+== Development ==
+
+The snippet editor uses the CodeMirror copy shipped with WordPress (`wp.codeEditor` and `wp-codemirror`). This plugin does not include a separate CodeMirror build.
+
+The block editor script is `src/blocks/blocks.build.js`. It uses the WordPress packages `wp.blocks`, `wp.element`, and `wp.components`.
+
 == Changelog ==
+
+= Version 4.2.6 - 26 Oct 2026 =
+ * Security: Untyped snippet variables follow the author of the post that contains the shortcode, including when that post is rendered in a block widget.
+ * Compliance: Import and export use a JSON download. Snippet files are not written into the uploads directory.
+ * Compliance: Shortcode and block output, including PHP snippets with Render HTML enabled, is sanitized with wp_kses_post before it is returned.
+ * Compliance: Admin request values, bulk snippet IDs, and AI chat history are sanitized before use.
+ * Compliance: Translated strings and snippet values are escaped when they are printed.
+ * Compliance: Constants, AJAX actions, options, and script objects use a post_snippets prefix.
+
+= Version 4.2.5 - 01 Oct 2026 =
+ * Compliance: Plugin header and readme name are both Post Snippets.
+ * Compliance: Admin notices stay on Post Snippets screens. Removed the old 4.0 update notice.
+ * Compliance: Snippet editor uses WordPress CodeMirror instead of a bundled copy.
+ * Compliance: Replaced the unlicensed icon font with Dashicons.
+ * Compliance: OpenAI key storage text matches how the key is saved.
+ * Vulnerability Fix: Stored XSS in snippet shortcode variable substitutions.
+ * Compliance: Removed Pro-only REST snippet-management code from the WordPress.org plugin.
+ * Compliance: Documented Freemius, OpenAI, and MailerLite external services.
+ * Security: Import/export files are stored in a plugin-specific uploads folder; ZIP contents are validated.
+ * Security: Settings sanitization, scoped admin CSS, and i18n string fixes.
 
 = Version 4.2.4 - 20 Aug 2026 =
  * Load textdomain error fixed.
@@ -315,7 +361,7 @@ your clients to be able to use PHP code in a post snippet.
 
 = Version 3.0.0 - 13 Jan 2018 =
  * NOTES:
-  * Reviewed close to 30 issues and either closed, fixed or registered them to be fixed in the future, see https://github.com/GreenTreeLabs/post-snippets/issues/68
+  * Reviewed close to 30 issues and either closed, fixed or registered them to be fixed in the future.
 
  * NEW:
   * A nice new User Interface, a good starting point for more improvements in the future. Switched from old tables to div's and css
@@ -408,8 +454,7 @@ your clients to be able to use PHP code in a post snippet.
 
 = Version 2.3 - 1 Jun 2013 =
  * Updates `PostSnippets::getSnippet($name, $variables)` to be able
-   to accept an array with variables and not only a querystring. Fixes
-   [issue #22](https://github.com/GreenTreeLabs/post-snippets/issues/22).
+   to accept an array with variables and not only a querystring.
  * Removes `get_post_snippet()` which was deprecated in version 2.1.
  * Adds POST_SNIPPETS_DISABLE_PHP constant to easy disable the PHP code
    execution in snippets. Add
@@ -428,8 +473,7 @@ your clients to be able to use PHP code in a post snippet.
  * Added an option to give users with `edit_posts` capability access to the
    Post Snippets Admin. Add
    `define('POST_SNIPPETS_ALLOW_EDIT_POSTS', true);`
-   to wp-config.php to enable access for those users. Fixes
-   [issue #12](https://github.com/GreenTreeLabs/post-snippets/issues/12).
+   to wp-config.php to enable access for those users.
  * Optimizes code for the admin section.
 
 = Version 2.2 - 26 Apr 2013 =
@@ -456,7 +500,6 @@ your clients to be able to use PHP code in a post snippet.
    users are not affected by this change.
  * Refactored code to comply with the PSR-0 standard.
  * Migrated to GitHub to maintain the code in development.
-   [Post Snippets at GitHub](https://github.com/GreenTreeLabs/post-snippets).
  * Included Polish translation (pl_PL) by Tomasz Wesołowski.
  * Included Slovak translation (sk_SK) by Branco Radenovich.
 
@@ -724,28 +767,13 @@ Note that starting with this version and moving forward, at least PHP v5.2.4 is
 required to run Post Snippets.
 
 = 2.1 =
-The function `get_post_snippet()` used to retrieve snippets from other places in
-WordPress has been deprecated. Please update any code you might have modified
-that uses this function to use `PostSnippets::getSnippet()` instead, which
-replaces the old function. `get_post_snippet()` will be removed in a future
-version.
-
-Most users are not affected by this change.
+`get_post_snippet()` is deprecated. Use `PostSnippets::getSnippet()` instead. The old function will be removed later. Most users are not affected.
 
 = 2.2 =
 Note that at least WordPress v3.3 are required for Post Snippets v2.2.
 
 = 2.3 =
-The function `get_post_snippet()` used to retrieve snippets was deprecated
-in version 2.1. In this update it is now completely removed. Please update any
-code you might have that uses this function to use `PostSnippets::getSnippet()` instead, which replaces the deprecated function.
-
-Most users are not affected by this change.
+`get_post_snippet()` has been removed. Use `PostSnippets::getSnippet()` instead. Most users are not affected.
 
 = 2.3.6 =
-The minimum required PHP version have changed from v5.2.4 to v5.3.0 with this
-update of Post Snippets to prepare for the next major release.
-
-Most servers should be using PHP v5.3.0 or newer by now, but if you are unsure
-what PHP version your server is using, please check before updating to this
-version of the plugin.
+This update requires PHP 5.3.0 or newer. Check your PHP version before updating.

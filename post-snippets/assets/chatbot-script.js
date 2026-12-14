@@ -108,10 +108,10 @@ jQuery(document).ready(function ($) {
     function checkApiKey() {
         $.ajax({
             type: 'POST',
-            url: PSchatbot.ajaxurl,
+            url: postSnippetsChatbot.ajaxurl,
             data: {
-                action: 'check_api_key',
-                nonce: PSchatbot.nonce
+                action: 'post_snippets_check_api_key',
+                nonce: postSnippetsChatbot.nonce
             },
             success: function (response) {
                 if (response.success) {
@@ -146,10 +146,10 @@ jQuery(document).ready(function ($) {
             <div class="error-message">
                 <div class="message-content">
                     <strong>Configuration Required</strong> 
-                    Please add your OpenAI API key in the 
-                    <a href="${PSchatbot.settings_url}" target="_blank" style="color: inherit; text-decoration: underline;">
-                        AI Chatbot settings
-                    </a> 
+                    Connect an AI provider under
+                    <a href="${postSnippetsChatbot.settings_url}" target="_blank" style="color: inherit; text-decoration: underline;">
+                        Settings, Connectors
+                    </a>
                     before starting the chat.
                 </div>
             </div>
@@ -270,12 +270,12 @@ jQuery(document).ready(function ($) {
     function sendAjaxRequest(message, loadingId) {
         $.ajax({
             type: 'POST',
-            url: PSchatbot.ajaxurl,
+            url: postSnippetsChatbot.ajaxurl,
             data: {
-                action: 'chatbot_ask',
+                action: 'post_snippets_chatbot_ask',
                 prompt: message,
                 messages: JSON.stringify(chatbotState.conversationMessages),
-                nonce: PSchatbot.nonce
+                nonce: postSnippetsChatbot.nonce
             },
             timeout: 60000,
             success: function (response) {

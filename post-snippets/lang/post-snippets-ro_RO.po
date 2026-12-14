@@ -238,7 +238,7 @@ msgid "Post Snippets"
 msgstr "Fragmente post"
 
 #. Plugin URI of the plugin/theme
-msgid "https://code.bitbebop.com/wordpress/post-snippets/"
+msgid "https://www.postsnippets.com/"
 msgstr "https://www.postsnippets.com/"
 
 #. Description of the plugin/theme
@@ -246,9 +246,9 @@ msgid "Build a library with snippets of HTML, PHP code or reoccurring text that 
 msgstr "Construieste o bibliotecă, cu fragmente de cod HTML, codul PHP sau textul reoccurring pe care le utilizaţi frecvent în mesajele dumneavoastră. Variabile pentru a înlocui părţi ale fragmentul pe Inserare poate fi utilizat.Fragmente poate fi introdus ca-ca este sau scurte."
 
 #. Author of the plugin/theme
-msgid "Johan Steen"
-msgstr "GreenTreeLabs"
+msgid "Postsnippets"
+msgstr "Postsnippets"
 
 #. Author URI of the plugin/theme
-msgid "https://code.bitbebop.com/"
+msgid "https://www.postsnippets.com/"
 msgstr "https://www.postsnippets.com/"

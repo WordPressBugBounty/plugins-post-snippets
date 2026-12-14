@@ -104,7 +104,42 @@
     Component
   } = wp.element;
   var gobal_check;
-  var all_snippets_php = all_snippets.all_snippets.data;
+  function psNormalizeSnippetMap(source) {
+    if (!source || typeof source !== "object") {
+      return {};
+    }
+    var map = source;
+    var depth = 0;
+    while (
+      map &&
+      typeof map === "object" &&
+      !Array.isArray(map) &&
+      map.data &&
+      typeof map.data === "object" &&
+      depth < 3
+    ) {
+      var extraKeys = Object.keys(map).filter(function (key) {
+        return key !== "data";
+      });
+      var dataValues = Object.values(map.data);
+      var looksLikeSnippets =
+        dataValues.length === 0 ||
+        dataValues.some(function (item) {
+          return item && typeof item === "object" && typeof item.snippet_title !== "undefined";
+        });
+      if (looksLikeSnippets && extraKeys.length === 0) {
+        map = map.data;
+        depth++;
+        continue;
+      }
+      break;
+    }
+    return map && typeof map === "object" ? map : {};
+  }
+  var all_snippets_php = {};
+  if (typeof all_snippets !== "undefined") {
+    all_snippets_php = psNormalizeSnippetMap(all_snippets.all_snippets || all_snippets);
+  }
   
   class BlockEdit extends Component {
     constructor(props) {
@@ -129,7 +164,7 @@
   
       /**Backward Compatibility */
       if (typeof (this === null || this === void 0 ? void 0 : (_this$props = this.props) === null || _this$props === void 0 ? void 0 : (_this$props$attribute = _this$props.attributes) === null || _this$props$attribute === void 0 ? void 0 : _this$props$attribute.snippet) != "undefined" && typeof (this === null || this === void 0 ? void 0 : (_this$props2 = this.props) === null || _this$props2 === void 0 ? void 0 : (_this$props2$attribut = _this$props2.attributes) === null || _this$props2$attribut === void 0 ? void 0 : _this$props2$attribut.snippetID) === "undefined") {
-        for (const [snippet_id, snippet_details] of Object.entries(all_snippets_php)) {
+        for (const [snippet_id, snippet_details] of Object.entries(all_snippets_php || {})) {
           var _this$props3, _this$props3$attribut;
   
           if ((this === null || this === void 0 ? void 0 : (_this$props3 = this.props) === null || _this$props3 === void 0 ? void 0 : (_this$props3$attribut = _this$props3.attributes) === null || _this$props3$attribut === void 0 ? void 0 : _this$props3$attribut.snippet) === snippet_details.snippet_title) {
@@ -155,9 +190,12 @@
         label: __('Select Snippet:', 'post-snippets'),
         disabled: true
       }];
-      var all_snippets_options = all_snippets_php;
+      var all_snippets_options = all_snippets_php || {};
   
       for (const [snippet_id, snippet_details] of Object.entries(all_snippets_options)) {
+        if (!snippet_details || typeof snippet_details.snippet_title === "undefined") {
+          continue;
+        }
         allSnippetsOptions.push({
           value: snippet_id,
           label: snippet_details.snippet_title
@@ -231,7 +269,8 @@
     }
   
     getSnippetVarsRest(snippet_id) {
-      var data = all_snippets_php[snippet_id].snippet_vars;
+      var snippet = all_snippets_php && all_snippets_php[snippet_id] ? all_snippets_php[snippet_id] : {};
+      var data = snippet.snippet_vars || {};
       this.setState({
         listVar: data,
         loadingVar: false

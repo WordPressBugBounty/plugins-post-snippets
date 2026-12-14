@@ -39,15 +39,24 @@ class Edit {
 
     public static function prepare(){
 
-        if(isset($_REQUEST['action']) && $_REQUEST['action'] == 'edit' && isset($_REQUEST['snippet']) ){
+        $action = sanitize_key( (string) filter_input( INPUT_GET, 'action', FILTER_UNSAFE_RAW ) );
+        $snippet_id = absint( filter_input( INPUT_GET, 'snippet', FILTER_SANITIZE_NUMBER_INT ) );
+        if ( 'edit' === $action && $snippet_id > 0 ) {
 
-            self::$snippet_id = intval($_REQUEST['snippet']);
+            self::$snippet_id = $snippet_id;
 
             check_admin_referer( 'ps-snippets-hover-trigger_'.self::$snippet_id );
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
 
-            if( !$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM ".$wpdb->prefix.\PostSnippets::TABLE_NAME." WHERE ID = %d", self::$snippet_id) ) ){
+            $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
+            $found = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE ID = %d', $table_name, self::$snippet_id ) );
+            if ( ! $found ) {
 
                 self::$snippet_id = '';
 
@@ -95,13 +104,13 @@ class Edit {
                             $edit_page = "CSS ";
                         }
                         ?>
-                            <h1 class="wp-heading-inline"><?php echo $edit_page; esc_html_e( 'Edit', 'post-snippets' ); ?> Snippet</h1>
+                            <h1 class="wp-heading-inline"><?php echo esc_html( $edit_page ); esc_html_e( 'Edit', 'post-snippets' ); ?> Snippet</h1>
                             <a href="<?php echo esc_url("?page=$page") ?>" class="page-title-action"><?php esc_html_e( 'Add New', 'post-snippets' ); ?></a>
                         <?php
                     }
                     else{
                         ?>
-                            <h1 class="wp-heading-inline"><?php echo $edit_page; esc_html_e( 'Add', 'post-snippets' ); ?> Snippet</h1>
+                            <h1 class="wp-heading-inline"><?php echo esc_html( $edit_page ); esc_html_e( 'Add', 'post-snippets' ); ?> Snippet</h1>
                         <?php
                     }
 
@@ -173,7 +182,8 @@ class Edit {
 
         <?php
 
-        if( isset($_REQUEST['message']) && $_REQUEST['message'] == 1 ){
+        $message = absint( filter_input( INPUT_GET, 'message', FILTER_SANITIZE_NUMBER_INT ) );
+        if ( 1 === $message ) {
 
             printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__( 'Snippet Added Successfully', 'post-snippets' ) );
 
@@ -215,7 +225,8 @@ class Edit {
             'side' // Context
         );
 
-        if( isset($_REQUEST['page']) && $_REQUEST['page'] === 'post-snippets-edit-js' || $_REQUEST['page'] === 'post-snippets-edit-css'){
+        $page = \PostSnippets::current_page_slug();
+        if ( 'post-snippets-edit-js' === $page || 'post-snippets-edit-css' === $page ) {
 
             add_meta_box(
                 'ps_option_meta_box', //Meta box ID
@@ -250,7 +261,7 @@ class Edit {
         $this->snippetTitle();
         $this->codeEditor();
         // $this->setup_sections();
-        if( isset($_REQUEST['page']) && $_REQUEST['page'] === 'post-snippets-edit'){
+        if ( 'post-snippets-edit' === \PostSnippets::current_page_slug() ) {
             do_settings_sections( 'post-snippets-edit' );
         }
         $this->description();
@@ -270,24 +281,24 @@ class Edit {
 
         ?>
 
-            <div id="sync-up-confirm" title="<?php _e( 'Confirm', 'post-snippets' ) ?>" style="display:none;">
+            <div id="sync-up-confirm" title="<?php esc_attr_e( 'Confirm', 'post-snippets' ) ?>" style="display:none;">
             <p><span class="dashicons dashicons-warning" style="float:left; margin-right:12px;"></span>
-            <?php _e( 'Do you want to upload the current snippet to the cloud', 'post-snippets' ) ?>
+            <?php esc_html_e( 'Do you want to upload the current snippet to the cloud', 'post-snippets' ) ?>
             </div>
 
 
-            <div id="sync-down-confirm" title="<?php _e( 'Confirm', 'post-snippets' ) ?>" style="display:none;">
+            <div id="sync-down-confirm" title="<?php esc_attr_e( 'Confirm', 'post-snippets' ) ?>" style="display:none;">
             <p><span class="dashicons dashicons-warning" style="float:left; margin-right:12px;"></span>
-            <?php _e( 'Replace Current Snippet From Cloud', 'post-snippets' ) ?>
+            <?php esc_html_e( 'Replace Current Snippet From Cloud', 'post-snippets' ) ?>
             </div>
 
 
-            <div id="sync-up-success" title="<?php _e( 'Success', 'post-snippets' ) ?>" style="display:none;">
+            <div id="sync-up-success" title="<?php esc_attr_e( 'Success', 'post-snippets' ) ?>" style="display:none;">
             <p><span class="dashicons dashicons-thumbs-up" style="float:left; margin-right:12px;"></span>
             <p upload-success></p>
             </div>
 
-            <div id="sync-up-error" title="<?php _e( 'Error', 'post-snippets' ) ?>" style="display:none;">
+            <div id="sync-up-error" title="<?php esc_attr_e( 'Error', 'post-snippets' ) ?>" style="display:none;">
             <p><span class="dashicons dashicons-warning" style="float:left; margin-right:12px;"></span>
             <p data-error></p>
             </div>
@@ -307,7 +318,7 @@ class Edit {
 
             <?php       /**Shortcode Option only on PHP code page */
 
-                if( isset($_REQUEST['page']) && $_REQUEST['page'] === 'post-snippets-edit'){
+                if ( 'post-snippets-edit' === \PostSnippets::current_page_slug() ) {
                     ?>
                         <div class="pspro_edit_copy_shortcode" style="margin-top:1rem; text-align:center;"><?php
 
@@ -344,65 +355,9 @@ class Edit {
     }
 
 
-    static function groups_meta_box_content(){
-
-        global $wpdb;
-        $table_name = $wpdb->prefix.\PostSnippets::GROUP_TABLE_NAME;
-
-        $all_groups = $wpdb->get_results($wpdb->prepare("SELECT * FROM %1s", $table_name), ARRAY_A );
-        ?>
-
-            <div id="pspro_group_list" class="categorydiv">
-
-                    <ul id="pspro_group-tabs" class="category-tabs">
-                        <li class="tabs"> <?php esc_html_e( 'All Groups', 'post-snippets' ) ?></li>
-                    </ul>
-
-                    <div id="pspro-group-all" class="tabs-panel">
-
-                        <ul id="pspro_group_checklist" data-wp-lists="list:pspro_group" class="categorychecklist form-no-clear">
-                            <?php
-
-                                $checked = '';  /** Preventing Further warning of undefind variable below */
-
-                                foreach ($all_groups as $group_key => $group_value) {
-
-                                    if(self::$editSnippetPage){
-                                        $group_list = maybe_unserialize( self::get_data('snippet_group') );
-                                        $checked = in_array($group_value['ID'], $group_list)?"checked":"";
-                                    }
-
-                                    else{
-                                        $ungrouped_checked = (!strcmp($group_value['group_slug'], __('ungrouped','post-snippets') ))?"checked ":"";
-                                    }
-
-                            ?>
-                                <li id="pspro_group_<?php echo esc_attr( $group_value['ID'] )?>">
-                                    <label class="selectit">
-                                        <input value="<?php echo esc_attr( $group_value['ID'] )?>" type="checkbox" name="pspro_group_list[]" id="in_pspro_group_<?php echo esc_attr( $group_value['ID'] )?>"
-                                        <?php   echo ( esc_attr( $ungrouped_checked?? '' ) );
-                                                echo ( esc_attr( $checked ) );
-                                        ?>/>
-                                        <?php
-                                            echo esc_html( $group_value['group_name'] );
-                                        ?>
-                                    </label>
-                                </li>
-                            <?php
-
-                                }
-
-                            ?>
-
-                        </ul>
-                    </div>
-                </div>
-        <?php
-    }
-
     static function options_metabox_content(){
 
-        if( isset($_REQUEST['page']) && $_REQUEST['page'] === 'post-snippets-edit-js'){
+        if ( 'post-snippets-edit-js' === \PostSnippets::current_page_slug() ) {
 
 
             $jsLocation = self::getLocation('js');
@@ -428,7 +383,8 @@ class Edit {
             <?php
         }
 
-        if( isset($_REQUEST['page']) && $_REQUEST['page'] === 'post-snippets-edit-js' || $_REQUEST['page'] === 'post-snippets-edit-css'){
+        $page = \PostSnippets::current_page_slug();
+        if ( 'post-snippets-edit-js' === $page || 'post-snippets-edit-css' === $page ) {
 
             $location = self::getLocation('site');
             if( empty($location) ){
@@ -459,7 +415,7 @@ class Edit {
                                 <label
 
                                     for="pspro_edit_<?php echo esc_attr( $available_site_location_slug ) ?>"
-                                    class="pspro_edit_js_label"><?php esc_html_e( $available_site_location, "post-snippets" )
+                                    class="pspro_edit_js_label"><?php echo esc_html( $available_site_location );
 
                                 ?></label><br>
 
@@ -534,7 +490,7 @@ class Edit {
                             ?>
                                 <option value="<?php echo esc_attr( $available_location_slug ) ?>" <?php echo ( $available_location_slug == $pageLocation ? 'selected' : '') ?>
 
-                                ><?php esc_html_e( $available_location, 'post-snippets' ) ?></option>
+                                ><?php echo esc_html( $available_location ); ?></option>
 
                             <?php
                         }
@@ -710,7 +666,7 @@ class Edit {
         <div id="titlediv">
             <div id="titlewrap">
                 <?php
-                    $title_placeholder = apply_filters( 'snippet_title_input', __( 'Enter Snippet Title' ) );
+                    $title_placeholder = apply_filters( 'post_snippets_snippet_title_input', __( 'Enter Snippet Title', 'post-snippets' ) );
                     $snippet_title = self::get_data('snippet_title');
                 ?>
                 <label class="screen-reader-text" id="title-prompt-text" for="title"><?php echo esc_html($title_placeholder) ; ?></label>
@@ -726,52 +682,64 @@ class Edit {
 
     function setup_code_editor(){
 
-        if( isset($_REQUEST['page']) && $_REQUEST['page'] === 'post-snippets-edit-js' || $_REQUEST['page'] === 'post-snippets-edit-css'){
+        $page = \PostSnippets::current_page_slug();
+        $type = 'application/x-httpd-php';
 
-            if( $_REQUEST['page'] === 'post-snippets-edit-js' ){
-                $type = 'text/javascript';
-            }
-            elseif( $_REQUEST['page'] === 'post-snippets-edit-css' ){
-                $type = 'text/css';
-            }
-
-            $cm_settings['codeEditor'] = wp_enqueue_code_editor(array(
-                // 'type'          => 'application/x-httpd-php',
-                // 'type'          => 'text/javascript',
-                'type'          => $type,
-                'codemirror'    =>  array(
-                    // 'value'     =>  '<script>',
-                    'gutters'   =>  array("CodeMirror-lint-markers", "CodeMirror-foldgutter"/*, "CodeMirror-markergutter"*/),
-                    // 'theme'     =>  'dracula.css'
-                    // 'lineNumbers'   => false
-                    // 'mode'      => array(
-                    //     'name'      => "php",
-                    //     'startOpen' => true
-                    // ),
-                    // 'mode'      => "text/x-php",
-                    'foldGutter'    => true,
-                    // 'markerGutter'  => true,
-                    'lint'      => true
-                    // 'htmllint'      => true
-
-                )
-            ));
-
-            wp_localize_script('post-snippets', 'cm_settings', $cm_settings);
-
-            wp_enqueue_script('wp-theme-plugin-editor');
-            wp_enqueue_style('wp-codemirror');
-            wp_enqueue_style(   'post-snippets-edit',       plugin_dir_url( PS_MAIN_FILE_PATH ) .  "assets/edit.css");
-            wp_enqueue_script(  'post-snippets-edit-menu',  plugin_dir_url( PS_MAIN_FILE_PATH ) .  'assets/edit.js');
-
-            return;
+        if ( 'post-snippets-edit-js' === $page ) {
+            $type = 'text/javascript';
+        } elseif ( 'post-snippets-edit-css' === $page ) {
+            $type = 'text/css';
         }
 
-	    wp_enqueue_style(  'post-snippets-editor', plugin_dir_url( PS_MAIN_FILE_PATH ) . 'assets/editor.css' );
-        wp_enqueue_script( 'post-snippets-editor', plugin_dir_url( PS_MAIN_FILE_PATH ) . 'assets/editor.js'   );
+        $codemirror = array(
+            'indentUnit'        => 4,
+            'tabSize'           => 4,
+            'indentWithTabs'    => true,
+            'lineNumbers'       => true,
+            'lineWrapping'      => true,
+            'matchBrackets'     => true,
+            'autoCloseBrackets' => true,
+        );
 
-        wp_enqueue_style(   'post-snippets-edit',       plugin_dir_url( PS_MAIN_FILE_PATH ) .  "assets/edit.css");
-        wp_enqueue_script(  'post-snippets-edit-menu',  plugin_dir_url( PS_MAIN_FILE_PATH ) .  'assets/edit.js');
+        if ( 'application/x-httpd-php' === $type ) {
+            $codemirror['mode'] = array(
+                'name'      => 'php',
+                'startOpen' => true,
+            );
+        }
+
+        if ( 'text/javascript' === $type || 'text/css' === $type ) {
+            $codemirror['lint']    = true;
+            $codemirror['gutters'] = array( 'CodeMirror-lint-markers' );
+        }
+
+        $settings = wp_enqueue_code_editor(
+            array(
+                'type'       => $type,
+                'codemirror' => $codemirror,
+            )
+        );
+
+        if ( false !== $settings ) {
+            global $wp_scripts;
+
+            if ( isset( $wp_scripts->registered['post-snippets'] ) && ! in_array( 'code-editor', $wp_scripts->registered['post-snippets']->deps, true ) ) {
+                $wp_scripts->registered['post-snippets']->deps[] = 'code-editor';
+            }
+
+            wp_localize_script(
+                'post-snippets',
+                'postSnippetsCodeEditor',
+                array(
+                    'codeEditor' => $settings,
+                )
+            );
+        }
+
+        wp_enqueue_script( 'wp-theme-plugin-editor' );
+        wp_enqueue_style( 'wp-codemirror' );
+        wp_enqueue_style( 'post-snippets-edit', plugin_dir_url( POST_SNIPPETS_MAIN_FILE_PATH ) . 'assets/edit.css', array( 'wp-codemirror' ), POST_SNIPPETS_VERSION );
+        wp_enqueue_script( 'post-snippets-edit-menu', plugin_dir_url( POST_SNIPPETS_MAIN_FILE_PATH ) . 'assets/edit.js', array( 'jquery' ), POST_SNIPPETS_VERSION, true );
     }
 
     function codeEditor(){
@@ -780,7 +748,8 @@ class Edit {
 
         ?>
             <style>
-                #ps_snippet_code_editor textarea{
+                #ps_snippet_code_editor textarea,
+                #ps_snippet_code_editor .CodeMirror {
 
                     width: 100%;
                     min-height: 60vh;
@@ -896,7 +865,7 @@ class Edit {
             $is_checked = self::get_data( $arguments['id'] );
 
             if ( ! self::$editSnippetPage && $is_checked === '' ) {
-                $is_checked = 1;
+                $is_checked = 0;
             }
 
             ?>
@@ -904,14 +873,14 @@ class Edit {
                 <input  type="checkbox"
                         name="<?php echo esc_attr( $arguments['id'] )  ?>"
                         id="pspro_<?php echo esc_attr( $arguments['id'] ) ?>"
-                        value = "1"
+                        value = "0"
                         <?php echo ( ($is_checked)?esc_attr( 'checked' ):'' ) ?>
 
                 />
 
             <?php
             echo '<label>';
-            esc_html_e( 'When enabled, snippet output can render HTML tags. Disable this to print HTML as visible text.', 'post-snippets' );
+            esc_html_e( 'When enabled, the snippet template and untyped variable values can render HTML. Disable this to print output as visible text. On posts by authors without unfiltered HTML (for example Contributors), variable values are always escaped; use a typed variable such as {name:html} when HTML is required there.', 'post-snippets' );
             echo '</label>';
             return;
         }
@@ -1002,109 +971,156 @@ class Edit {
 
     }
 
+    /**
+     * Read one request value. Nonce checks stay with the form handler.
+     *
+     * @param string $key Request key.
+     * @return bool
+     */
+    private static function request_has( $key ) {
+        $posted = filter_input( INPUT_POST, $key, FILTER_UNSAFE_RAW );
+        if ( is_string( $posted ) ) {
+            return true;
+        }
+        $query = filter_input( INPUT_GET, $key, FILTER_UNSAFE_RAW );
+        return is_string( $query );
+    }
+
+    /**
+     * Sanitized single-line request value.
+     *
+     * @param string $key Request key.
+     * @return string
+     */
+    private static function request_text( $key ) {
+        $value = filter_input( INPUT_POST, $key, FILTER_UNSAFE_RAW );
+        if ( ! is_string( $value ) ) {
+            $value = filter_input( INPUT_GET, $key, FILTER_UNSAFE_RAW );
+        }
+        if ( ! is_string( $value ) ) {
+            return '';
+        }
+        return sanitize_text_field( $value );
+    }
+
+    /**
+     * Request value kept as source text. Invalid UTF-8 and null bytes are removed.
+     *
+     * @param string $key Request key.
+     * @return string
+     */
+    private static function request_raw( $key ) {
+        $value = filter_input( INPUT_POST, $key, FILTER_UNSAFE_RAW );
+        if ( ! is_string( $value ) ) {
+            $value = filter_input( INPUT_GET, $key, FILTER_UNSAFE_RAW );
+        }
+        if ( ! is_string( $value ) ) {
+            return '';
+        }
+        $value = wp_check_invalid_utf8( $value, true );
+        return str_replace( "\0", '', $value );
+    }
+
+    /**
+     * Request value reduced to a slug, optionally limited to an allowlist.
+     *
+     * @param string   $key     Request key.
+     * @param string[] $allowed Allowed values. Empty allows any slug.
+     * @return string
+     */
+    private static function request_key( $key, $allowed = array() ) {
+        $value = sanitize_key( self::request_text( $key ) );
+        if ( $allowed && ! in_array( $value, $allowed, true ) ) {
+            return '';
+        }
+        return $value;
+    }
+
+    /**
+     * Request value as a positive integer.
+     *
+     * @param string $key Request key.
+     * @return int
+     */
+    private static function request_absint( $key ) {
+        return absint( self::request_text( $key ) );
+    }
+
+    /**
+     * Checkbox-style request value.
+     *
+     * @param string $key Request key.
+     * @return int
+     */
+    private static function request_flag( $key ) {
+        return ( '1' === self::request_text( $key ) ) ? 1 : 0;
+    }
+
     static function get_data($column){
 
         $column = sanitize_key( $column );
+        $allowed = array(
+            'snippet_title',
+            'snippet_content',
+            'snippet_vars',
+            'snippet_desc',
+            'snippet_status',
+            'snippet_shortcode',
+            'snippet_php',
+            'snippet_wptexturize',
+            'snippet_rawhtml',
+        );
+
+        if ( ! in_array( $column, $allowed, true ) ) {
+            return '';
+        }
 
         if(self::$editSnippetPage){
 
             global $wpdb;
-
-            $data = $wpdb->get_var($wpdb->prepare("SELECT $column FROM ".$wpdb->prefix.\PostSnippets::TABLE_NAME." WHERE ID = %d", self::$snippet_id));
-        }
-
-        else{
-
-            if($column == "snippet_title"){
-                $pattern = '/[\s]/i';   /**remove any WhiteSpaces */
-                $replacement = '';
-                $snippet_title =  preg_replace($pattern, $replacement, $_REQUEST[$column]?? '');
-                return $snippet_title;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
             }
 
-            $data = $_REQUEST[$column]?? '';
+            $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
+            $data = $wpdb->get_var( $wpdb->prepare( 'SELECT %i FROM %i WHERE ID = %d', $column, $table_name, self::$snippet_id ) );
 
+            return is_string( $data ) ? $data : '';
         }
 
-        return $data;
+        $raw = self::request_raw( $column );
+        if ( '' === $raw && ! self::request_has( $column ) ) {
+            return '';
+        }
+
+        if ( 'snippet_title' === $column ) {
+            $snippet_title = sanitize_text_field( $raw );
+            return preg_replace( '/[\s]/', '', $snippet_title );
+        }
+
+        if ( 'snippet_vars' === $column ) {
+            return self::filter_snippet_vars( sanitize_text_field( $raw ) );
+        }
+
+        if ( 'snippet_desc' === $column ) {
+            return wp_kses_post( $raw );
+        }
+
+        if ( 'snippet_content' === $column ) {
+            // Source may contain PHP, JS, or CSS. The editor prints it with esc_html().
+            $raw = wp_check_invalid_utf8( (string) $raw, true );
+            return str_replace( "\0", '', $raw );
+        }
+
+        return (string) absint( $raw );
     }
 
-
-    /**
-     * Change Group Count When any Snippet group changes
-     * or when a snippet is deleted or duplicated.
-     *
-     * @param  Array  $group_list   - Group List
-     * @param  String $method       - Whether to Increment or Decrement
-     *
-     * @return Void
-     *
-     */
-    public static function change_group_count($group_list, $method){
-
-        global $wpdb;
-
-        if( !strcmp($method, 'increment') ){
-
-            foreach ($group_list as $key => $group_id) {
-
-                $group_count = $wpdb->get_var( $wpdb->prepare("SELECT group_count FROM ".$wpdb->prefix.\PostSnippets::GROUP_TABLE_NAME." WHERE ID = %d", $group_id) );
-                $group_count = $group_count + 1;
-
-                $group_count_updated = $wpdb->update(
-
-                    $wpdb->prefix.\PostSnippets::GROUP_TABLE_NAME,
-                    array(                      /**Data to update */
-                        'group_count'   => $group_count
-                    ),
-                    array(                      /**Where Coulum = ? */
-                        'ID'            => $group_id
-                    ),
-                    array(                      /**Data Format, %d or %s */
-                        '%d'
-                    ),
-                    array(                      /**Where Format, %d or %s */
-                        '%d'
-                    )
-                );
-            }
-        }
-
-        elseif( !strcmp($method, 'decrement') ){
-
-            foreach ($group_list as $key => $group_id) {
-
-                $group_count = $wpdb->get_var( $wpdb->prepare("SELECT group_count FROM ".$wpdb->prefix.\PostSnippets::GROUP_TABLE_NAME." WHERE ID = %d", $group_id) );
-
-                if($group_count == 0){      /**if there is no snippet in a group but a snippet is deleted, this condition would never met but just in case*/
-
-                    continue;
-                }
-
-                $group_count = $group_count - 1;    /**Decrement Group Count */
-
-                $wpdb->update(
-                    $wpdb->prefix.\PostSnippets::GROUP_TABLE_NAME,
-                    array(                      /**Data to update */
-                        'group_count'   => $group_count
-                    ),
-                    array(                      /**Where Coulum = ? */
-                        'ID'            => $group_id
-                    ),
-                    array(                      /**Data Format, %d or %s */
-                        '%d'
-                    ),
-                    array(                      /**Where Format, %d or %s */
-                        '%d'
-                    )
-                );
-            }
-        }
-    }
 
     function is_JS(){
 
-        if( isset($_REQUEST['page']) && $_REQUEST['page'] === 'post-snippets-edit-js' /*&& isset($_REQUEST['pspro_edit_location_select'])*/ ){
+        if ( 'post-snippets-edit-js' === \PostSnippets::current_page_slug() ) {
 
             return true;
         }
@@ -1115,9 +1131,10 @@ class Edit {
 
     function JS_location(){
 
-        if( $this->is_JS() && isset( $_REQUEST['pspro_edit_js_where'] ) && ( $_REQUEST['pspro_edit_js_where'] === 'header' || $_REQUEST['pspro_edit_js_where'] === 'footer' ) ){
+        $where = self::request_key( 'pspro_edit_js_where', array( 'header', 'footer' ) );
+        if ( $this->is_JS() && '' !== $where ) {
 
-            return $_REQUEST['pspro_edit_js_where'];
+            return $where;
         }
         elseif( $this->is_JS() ){
             return 'header';
@@ -1133,7 +1150,7 @@ class Edit {
 
     function is_CSS(){
 
-        if( isset($_REQUEST['page']) && $_REQUEST['page'] === 'post-snippets-edit-css' /*&& isset($_REQUEST['pspro_edit_location_select'])*/ ){
+        if ( 'post-snippets-edit-css' === \PostSnippets::current_page_slug() ) {
 
             return true;
         }
@@ -1144,20 +1161,21 @@ class Edit {
 
     function codeLocation(){
 
-        if( ( $this->is_JS() || $this->is_CSS() ) && isset( $_REQUEST['pspro_edit_location_select'] ) && $this->siteLocation() != 'admin'){
+        $selected_location = self::request_key( 'pspro_edit_location_select' );
+        if( ( $this->is_JS() || $this->is_CSS() ) && '' !== $selected_location && $this->siteLocation() != 'admin'){
 
-            $selected_location          = $_REQUEST['pspro_edit_location_select'];
             $available_locations        = Edit::availablePageLocations();
             $available_locations_slugs  = array_keys($available_locations);
 
             if( $selected_location === 'specific_page'){
 
-                if( isset( $_REQUEST['pspro_edit_page_select'] ) && is_numeric( $_REQUEST['pspro_edit_page_select'] ) ){
+                $page_id = self::request_absint( 'pspro_edit_page_select' );
+                if( $page_id > 0 ){
 
-                    $specific_page_exist = Edit::isPageOrPost( $_REQUEST['pspro_edit_page_select'] );
+                    $specific_page_exist = Edit::isPageOrPost( $page_id );
 
                     if( $specific_page_exist ){
-                        return 'specific_page='.$_REQUEST['pspro_edit_page_select'];
+                        return 'specific_page='.$page_id;
                     }
                     else{
                         return '';
@@ -1185,9 +1203,8 @@ class Edit {
 
     function siteLocation(){
 
-        if( ( $this->is_JS() || $this->is_CSS() ) && isset( $_REQUEST['pspro_edit_where_site'] ) ){
-
-            $selected_location          = $_REQUEST['pspro_edit_where_site'];
+        $selected_location = self::request_key( 'pspro_edit_where_site', array( 'frontend', 'admin' ) );
+        if( ( $this->is_JS() || $this->is_CSS() ) && '' !== $selected_location ){
             $available_site_locations   = array_keys( Edit::availableSiteLocations() );
 
             if( in_array($selected_location, $available_site_locations) ){
@@ -1201,19 +1218,19 @@ class Edit {
     static function availablePageLocations(){
 
         return array(
-            'all_website'   => 'All Website',
-            'homepage'      => 'Homepage',
-            'all_pages'     => 'All Pages',
-            'all_posts'     => 'All Posts',
-            'specific_page' => 'Specific page / post'
+            'all_website'   => __( 'All Website', 'post-snippets' ),
+            'homepage'      => __( 'Homepage', 'post-snippets' ),
+            'all_pages'     => __( 'All Pages', 'post-snippets' ),
+            'all_posts'     => __( 'All Posts', 'post-snippets' ),
+            'specific_page' => __( 'Specific page / post', 'post-snippets' )
         );
     }
 
     static function availableSiteLocations(){
 
         return array(
-            'frontend'      => 'In Front-End',
-            'admin'         => 'In Admin',
+            'frontend'      => __( 'In Front-End', 'post-snippets' ),
+            'admin'         => __( 'In Admin', 'post-snippets' ),
         );
 
     }
@@ -1225,22 +1242,18 @@ class Edit {
             check_admin_referer( 'pspro_edit_snippet', 'pspro_edit_snippet_nonce' );
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix.\PostSnippets::TABLE_NAME;
-
-
-
-            //******************** Preparing Group List ************************* */
-
-                $upgrouped_id = $wpdb->get_var( $wpdb->prepare("SELECT ID FROM ".$wpdb->prefix.\PostSnippets::GROUP_TABLE_NAME." WHERE group_slug = %s", __('ungrouped','post-snippets') ) );
-                $group_list = $_REQUEST['pspro_group_list'] ?? array($upgrouped_id); /**If no group is selected */
-
-            //*************************** END ****************************** */
 
 
 
             //******************** Preparing Snippet Title ************************* */
 
-                $snippet_title = self::filter_snippet_title( $_REQUEST['snippet_title'] );
+                $snippet_title = self::filter_snippet_title( self::request_text( 'snippet_title' ) );
 
 
             //****************************** END *********************************** */
@@ -1248,17 +1261,18 @@ class Edit {
 
             //******************** Preparing Snippet vars ************************* */
 
-                if( isset($_REQUEST['snippet_vars']) && !empty( $_REQUEST['snippet_vars'] ) ){
+                $posted_vars = self::request_text( 'snippet_vars' );
+                if( self::request_has( 'snippet_vars' ) && '' !== $posted_vars ){
 
-                    $snippet_vars = self::filter_snippet_vars( $_REQUEST['snippet_vars'] );
+                    $snippet_vars = self::filter_snippet_vars( $posted_vars );
 
                 }
-                elseif( isset($_REQUEST['snippet_vars']) && empty( $_REQUEST['snippet_vars'] ) ){
+                elseif( self::request_has( 'snippet_vars' ) && '' === $posted_vars ){
 
                     $snippet_vars = '';
 
                 }
-                elseif( !isset($_REQUEST['snippet_vars']) && ( $this->is_JS() || $this->is_CSS() ) ){
+                elseif( ! self::request_has( 'snippet_vars' ) && ( $this->is_JS() || $this->is_CSS() ) ){
 
                     $codeLocation   = $this->codeLocation();
                     $jsLocation     = $this->JS_location();
@@ -1281,7 +1295,7 @@ class Edit {
 
             //******************** Preparing Snippet Content ************************* */
 
-                $snippet_content = $_REQUEST['snippet_content'];
+                $snippet_content = self::request_raw( 'snippet_content' );
                 if ($this->is_CSS()) {
                     // validate that the css snippet contains only css code
                     //$snippet_content = wp_strip_all_tags($snippet_content);
@@ -1302,7 +1316,7 @@ class Edit {
 
             //******************** Preparing Snippet Description ************************* */
 
-                $allowed_html = apply_filters( 'ps_snippet_desc_allowed_html',  array(
+                $allowed_html = apply_filters( 'post_snippets_snippet_desc_allowed_html',  array(
                     'h1' => array(),
                     'h2' => array(),
                     'h3' => array(),
@@ -1317,7 +1331,7 @@ class Edit {
                     'ol' => array(),
                     'li' => array(),
                 ));
-                $snippet_desc = wp_kses( $_REQUEST['snippet_desc'] ?? '',  $allowed_html);
+                $snippet_desc = wp_kses( self::request_raw( 'snippet_desc' ), $allowed_html );
 
             //****************************** END *********************************** */
 
@@ -1325,8 +1339,8 @@ class Edit {
 
             //******************** Preparing Snippet PHP ************************* */
 
-                if( isset($_REQUEST['snippet_php']) ){
-                    $snippet_php = ( ($_REQUEST['snippet_php']?? 0 ) == 1) ? 1 : 0;
+                if( self::request_has( 'snippet_php' ) ){
+                    $snippet_php = self::request_flag( 'snippet_php' );
                 }
                 else{
                     /**As this variable is not used in JS and CSS pages, they
@@ -1354,7 +1368,7 @@ class Edit {
 
                 if(self::$editSnippetPage){    /**This is a edit page of Previous Snippet */
 
-                    $current_snippet_title = $wpdb->get_var( $wpdb->prepare("SELECT snippet_title FROM $table_name WHERE ID = %d", self::$snippet_id) );
+                    $current_snippet_title = $wpdb->get_var( $wpdb->prepare( 'SELECT snippet_title FROM %i WHERE ID = %d', $table_name, self::$snippet_id ) );
 
                     if( $snippet_title != $current_snippet_title && $this->duplicate_title_check($snippet_title) ){
 
@@ -1365,33 +1379,26 @@ class Edit {
 
                     else{
 
-                        $current_group_list  = $group_list;
-                        $previous_group_list = maybe_unserialize( $wpdb->get_var( $wpdb->prepare("SELECT snippet_group FROM $table_name WHERE ID = %d", self::$snippet_id) ) );
-
-                        $increment_count = array_diff($current_group_list, $previous_group_list);
-
-                        $decrement_count = array_diff($previous_group_list, $current_group_list);
-
-                        $snippet_updated = $wpdb->update(
+                        $snippet_updated = wp_cache_flush_group( 'post_snippets' );
+                        $wpdb->update(
                                                 $table_name,
                                                 array(
-                                                    'snippet_group'         => maybe_serialize( $group_list ),
                                                     'snippet_title'         => $snippet_title,
                                                     'snippet_content'       => $snippet_content,
                                                     'snippet_date'          => current_time( 'mysql' ),
                                                     'snippet_vars'          => $snippet_vars,
                                                     'snippet_desc'          => $snippet_desc,
-                                                    'snippet_status'        => ( ($_REQUEST['snippet_status']?? 0 ) == 1) ? 1 : 0,     //Disable by default
-                                                    'snippet_shortcode'     => ( ($_REQUEST['snippet_shortcode']?? 0 ) == 1) ? 1 : 0,
+                                                    'snippet_status'        => self::request_flag( 'snippet_status' ),
+                                                    'snippet_shortcode'     => self::request_flag( 'snippet_shortcode' ),
                                                     'snippet_php'           => $snippet_php,
-                                                    'snippet_wptexturize'   => ( ($_REQUEST['snippet_wptexturize']?? 0 ) == 1) ? 1 : 0,
-                                                    'snippet_rawhtml'       => isset( $_REQUEST['snippet_rawhtml'] ) ? 1 : 0,
+                                                    'snippet_wptexturize'   => self::request_flag( 'snippet_wptexturize' ),
+                                                    'snippet_rawhtml'       => self::request_flag( 'snippet_rawhtml' ),
                                                 ),
                                                 array(                      /**Where Coulum = ? */
                                                     'ID'                    => self::$snippet_id,
                                                 ),
                                                 array(                      /**Data Format, %d or %s */
-                                                    '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%d'
+                                                    '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%d'
                                                 ),
                                                 array(                      /**Where Format, %d or %s */
                                                     '%d'
@@ -1411,52 +1418,34 @@ class Edit {
                             // return;
                         }
 
-                        if( !empty($increment_count) || !empty($decrement_count) ){
-
-                            //change group count here
-                            if( !empty($increment_count) ){     /**Increment Count of these groups */
-
-                                self::change_group_count($increment_count, 'increment');
-
-                            }
-
-                            if( !empty($decrement_count) ){     /**Decrement Count of these groups */
-
-                                self::change_group_count($decrement_count, 'decrement');
-
-                            }
-
-                        }
                     }
                 }
 
                 elseif( !self::$editSnippetPage && !$this->duplicate_title_check($snippet_title) ){       /**Adding New Snippet here */
 
-                    $snippet_added = $wpdb->insert(
+                    $snippet_added = wp_cache_flush_group( 'post_snippets' );
+                        $wpdb->insert(
                                         $table_name,
                                         array(
-                                            'snippet_group'         => maybe_serialize( $group_list ),
                                             'snippet_title'         => $snippet_title,
                                             'snippet_content'       => $snippet_content,
                                             'snippet_date'          => current_time( 'mysql' ),
                                             'snippet_vars'          => $snippet_vars,
                                             'snippet_desc'          => $snippet_desc,
-                                            'snippet_status'        => ( ($_REQUEST['snippet_status']?? 0 ) == 1) ?         1 : 0,     //Disable by default
-                                            'snippet_shortcode'     => ( ($_REQUEST['snippet_shortcode']?? 0 ) == 1) ?      1 : 0,
+                                            'snippet_status'        => self::request_flag( 'snippet_status' ),
+                                            'snippet_shortcode'     => self::request_flag( 'snippet_shortcode' ),
                                             'snippet_php'           => $snippet_php,
-                                            'snippet_wptexturize'   => ( ($_REQUEST['snippet_wptexturize']?? 0 ) == 1) ?    1 : 0,
-                                            'snippet_rawhtml'       => isset( $_REQUEST['snippet_rawhtml'] ) ?              1 : 0,
+                                            'snippet_wptexturize'   => self::request_flag( 'snippet_wptexturize' ),
+                                            'snippet_rawhtml'       => self::request_flag( 'snippet_rawhtml' ),
                                         )
                     );
 
                     if( $snippet_added ){
 
-                        self::change_group_count($group_list, 'increment');
-
                         $page = self::get_snippet_page();
                         $url = admin_url( sprintf('admin.php?page=%s&action=edit&snippet=%s&message=%s&_wpnonce=%s', $page, $wpdb->insert_id, 1, wp_create_nonce('ps-snippets-hover-trigger_'.$wpdb->insert_id) ) );
 
-                        ?> <script> <?php echo("location.href = '".$url."';"); ?> </script> <?php
+                        ?> <script> window.location.href = <?php echo wp_json_encode( $url ); ?>; </script> <?php
 
                     }
 
@@ -1486,8 +1475,13 @@ class Edit {
 
         if(empty($id)){
 
-            if( isset($_REQUEST['page']) && ( $_REQUEST['page'] === 'post-snippets-edit' || $_REQUEST['page'] === 'post-snippets-edit-js' || $_REQUEST['page'] === 'post-snippets-edit-css' ) ){
-                return $_REQUEST['page'];
+            $page = \PostSnippets::current_page_slug();
+            $allowed_pages = array( 'post-snippets-edit', 'post-snippets-edit-js', 'post-snippets-edit-css' );
+            if ( ! in_array( $page, $allowed_pages, true ) ) {
+                $page = '';
+            }
+            if ( '' !== $page ) {
+                return $page;
             }
 
             return 'post-snippets-edit';
@@ -1512,10 +1506,15 @@ class Edit {
     public static function duplicate_title_check($snippet_title){
 
         global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
 
         $table_name = $wpdb->prefix.\PostSnippets::TABLE_NAME;
 
-        $all_snippets_titles    = $wpdb->get_results( $wpdb->prepare("SELECT snippet_title FROM %1s", $table_name), ARRAY_A );
+        $all_snippets_titles    = $wpdb->get_results( $wpdb->prepare( 'SELECT snippet_title FROM %i', $table_name ), ARRAY_A );
 
         $all_snippets_titles    = array_column($all_snippets_titles, 'snippet_title');
 
@@ -1615,25 +1614,6 @@ class Edit {
 
         if(self::$editSnippetPage){
 
-            if( isset($_REQUEST['download']) ){
-
-                check_admin_referer( 'pspro_edit_snippet', 'pspro_edit_snippet_nonce' );
-
-                $ie = new ImportExport();
-
-                $download_succeed = $ie->exportSnippets("(".self::$snippet_id.")");
-
-                if($download_succeed){
-                    printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__( 'Snippets Downloaded', 'post-snippets' ) );
-
-                }
-                else{
-                    printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__( 'There has been an Error', 'post-snippets' ) );
-                }
-
-            }
-
-
             if( isset($_REQUEST['upload']) ){
 
                 check_admin_referer( 'pspro_edit_snippet', 'pspro_edit_snippet_nonce' );
@@ -1668,6 +1648,11 @@ class Edit {
         if( !empty($imported_snippet) ){
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix.\PostSnippets::TABLE_NAME;
 
             $snippet_php = PSallSnippets::get_snippet_php($imported_snippet['snippet_php']);
@@ -1678,10 +1663,10 @@ class Edit {
                 $snippet_php
             );
 
-            $snippet_added = $wpdb->insert(
+            $snippet_added = wp_cache_flush_group( 'post_snippets' );
+                        $wpdb->insert(
                 $table_name,
                 array(
-                    'snippet_group'         => $imported_snippet['snippet_group'],
                     'snippet_title'         => self::filter_snippet_title( $imported_snippet['snippet_title'] ),
                     'snippet_content'       => $sanitized_content,
                     'snippet_date'          => current_time( 'mysql' ),
@@ -1696,7 +1681,6 @@ class Edit {
             );
 
             if($snippet_added){
-                self::change_group_count( maybe_unserialize( $imported_snippet['snippet_group'] ), 'increment');
                 return true;
             }
             else{

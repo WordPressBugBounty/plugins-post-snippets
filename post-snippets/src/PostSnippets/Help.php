@@ -85,13 +85,6 @@ class Help
         );
         $screen->add_help_tab(
             array(
-            'id'      => 'restapi-plugin-help',
-            'title'   => __('REST API', 'post-snippets'),
-            'content' => $this->content('help/restapi')
-            )
-        );
-        $screen->add_help_tab(
-            array(
             'id'      => 'gutenberg-plugin-help',
             'title'   => __('Gutenberg Block', 'post-snippets'),
             'content' => $this->content('help/gutenberg')

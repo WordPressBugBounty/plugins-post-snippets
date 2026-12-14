@@ -3,98 +3,32 @@ jQuery(document).ready(function ($) {
 
     const { __, _x, _n, _nx } = wp.i18n;
 
-    if (typeof cm_settings !== 'undefined') {
-
-        // it's Edit Snippet Page
-
-        myCodeMirror = wp.codeEditor.initialize($('#ps_code_editor'), cm_settings);
-        
-        // var cm = wp.CodeMirror.fromTextArea(document.getElementById('#ps_code_editor') );
-        
-        // document.post_snippets_editor.setOption('lint',false);
-
-        // cm.on('change',function(){console.log("Hello")});
-
-        // myCodeMirror.codemirror.setGutterMarker(1, 'CodeMirror-lint-markers', document.getElementById('mceu_1-button'));
-
-
-        // var cm = wp.CodeMirror.fromTextArea(document.getElementById("checking_codemirror"));
-        // cm.on('change',function(){console.log("Hello")});
-        // cm.getValue()
-
+    if (typeof postSnippetsCodeEditor !== 'undefined' && postSnippetsCodeEditor.codeEditor && $('#ps_code_editor').length && window.wp && wp.codeEditor) {
+        var editorInstance = wp.codeEditor.initialize($('#ps_code_editor'), postSnippetsCodeEditor.codeEditor);
+        if (editorInstance && editorInstance.codemirror) {
+            window.post_snippets_editor = editorInstance.codemirror;
+        }
     }
 
     jQuery('.CodeMirror-sizer').addClass( $("input[type=hidden][name=pspro-edit-code-editor-page]").val() );
 
-    if(window.post_snippets_editor){
-
-        if( jQuery('input#pspro_snippet_php').is(':checked') ){
-            window.post_snippets_editor.setOption('lint', true);
-            jQuery('.CodeMirror-sizer').removeClass('php-not-selected');
-        }else{
-            window.post_snippets_editor.setOption('lint', false);
-            jQuery('.CodeMirror-sizer').addClass('php-not-selected');
+    function psApplyEditorLint(enabled) {
+        if (!window.post_snippets_editor || typeof window.post_snippets_editor.setOption !== 'function') {
+            return;
         }
+        try {
+            window.post_snippets_editor.setOption('lint', enabled);
+        } catch (err) {}
+        $('.CodeMirror-sizer').toggleClass('php-not-selected', !enabled);
     }
 
-    jQuery('body').on('change', 'input#pspro_snippet_php', function(){
-        
-        if( jQuery(this).is(':checked') ){
+    if ($('input#pspro_snippet_php').length) {
+        psApplyEditorLint($('input#pspro_snippet_php').is(':checked'));
+    }
 
-            window.post_snippets_editor.setOption('lint', true);
-            jQuery('.CodeMirror-sizer').removeClass('php-not-selected');
-
-        }
-        else{
-
-            window.post_snippets_editor.setOption('lint', false);
-            jQuery('.CodeMirror-sizer').addClass('php-not-selected');
-
-        }
-        // console.log( jQuery(this).is(':checked') )
-        // console.log(jQuery("input#pspro_snippet_php").is(':checked'))
-    
+    $('body').on('change', 'input#pspro_snippet_php', function(){
+        psApplyEditorLint($(this).is(':checked'));
     });
-
-
-    /**Groups Page Required Attribute replication */
-    $('body').on('click', `form#ps_groups_page_form input#submit, form#ps_groups_page_form [name="edit"], form#ps_groups_page_form [name="delete"]`, function(e){
-        
-        if( this.id == 'submit'){
-
-            if( $('input#pspro_group_name').val() == ''){
-                document.getElementById('pspro_group_name').setCustomValidity(__('Enter Group Name',"post-snippets"));
-            }
-            else if( $('input#pspro_group_slug').val() == ''){
-                document.getElementById('pspro_group_slug').setCustomValidity(__('Enter Group Slug',"post-snippets"));
-            }
-            else if( $('textarea#pspro_group_desc').val() == ''){
-                document.getElementById('pspro_group_desc').setCustomValidity(__('Enter Group Description',"post-snippets"));
-            }
-            else{
-                document.getElementById('pspro_group_name').setCustomValidity("");
-                document.getElementById('pspro_group_slug').setCustomValidity("");
-                document.getElementById('pspro_group_desc').setCustomValidity("");
-            }
-
-        }
-        else{
-            document.getElementById('pspro_group_name').setCustomValidity("");
-            document.getElementById('pspro_group_slug').setCustomValidity("");
-            document.getElementById('pspro_group_desc').setCustomValidity("");
-        }
-
-    });
-
-    $('body').on('keypress change', `input#pspro_group_name, input#pspro_group_slug, textarea#pspro_group_desc`, function(){
-    
-        document.getElementById('pspro_group_name').setCustomValidity("");
-        document.getElementById('pspro_group_slug').setCustomValidity("");
-        document.getElementById('pspro_group_desc').setCustomValidity("");
-    
-    });
-
-    /**End Groups Page Required Attribute replication */
 
 
     $(`div.pspro_edit_copy_shortcode button`).click( function(e){

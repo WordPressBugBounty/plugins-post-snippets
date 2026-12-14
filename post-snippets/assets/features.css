@@ -61,7 +61,9 @@
     height: 20px;
 }
 
-img {
+.ps_features_wrap img,
+#chatbot-wrapper img,
+#chatbot-toggle img {
     border: none;
 }
 
@@ -187,7 +189,8 @@ img {
     color: green;
 }
 /* --- Professional AI Chatbot UI (Premium Sync) --- */
-:root {
+#chatbot-wrapper,
+#chatbot-toggle {
     --ps-ai-primary: #2563eb;
     --ps-ai-primary-hover: #1d4ed8;
     --ps-ai-bg: #ffffff;

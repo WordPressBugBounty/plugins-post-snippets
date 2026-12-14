@@ -1,11 +1,11 @@
 <?php
 
 /**
- * Show a newsletter opt-in in Post Snippets settings.
+ * Dismissible welcome notice on Post Snippets screens.
  *
  * @package    PS
  * @subpackage Views
- * @author     GreenTreeLabs <diego@greentreelabs.net>
+ * @author     WPExperts <support@wpexperts.io>
  */
 
 // Exit if accessed directly.
@@ -13,28 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Get amount of snippets
-$snippet_count = count( get_option( 'post_snippets_options', array() ) );
-
 ?>
 
-<style>
-    #pt-admin-notice .button-primary,
-    #pt-admin-notice .button-secondary {
-        margin-left: 15px;
-    }
-</style>
-
-<div id="ps-admin-notice" class="updated">
+<div id="ps-admin-notice" class="notice notice-info is-dismissible">
     <p>
-		<?php _e( 'You\'ve just installed Post Snippets, find it under \'Settings\'.', 'post-snippets' ); ?>
-        &nbsp;&nbsp;
-        <a href="<?php echo PS_MAIN_PAGE_URL . '&ps-dismiss-get-started-nag=1'; ?>" class="button-primary"
-           style="vertical-align: baseline;"><?php _e( 'Go to Post Snippets', 'post-snippets' ); ?></a>
-        <a href="<?php echo esc_url( add_query_arg( 'ps-dismiss-get-started-nag', 1 ) ); ?>"
-           class="button-secondary"><?php _e( 'Hide this', 'post-snippets' ); ?></a>
+		<?php esc_html_e( 'Create a snippet here, then insert it from the post editor.', 'post-snippets' ); ?>
+        <a href="<?php echo esc_url( wp_nonce_url( add_query_arg( 'post-snippets-dismiss-get-started', '1' ), 'post_snippets_dismiss_get_started' ) ); ?>"
+           class="button-secondary"><?php esc_html_e( 'Hide this', 'post-snippets' ); ?></a>
     </p>
 </div>
-
-
-

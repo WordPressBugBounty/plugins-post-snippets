@@ -20,9 +20,6 @@ class Admin
     protected $settings;
 
     public $_admin_page = 'post-snippets';
-    public $_admin_upgrade_page = 'https://postsnippets.com/pricing/';
-
-    // const   GROUP_CLASS = 'PostSnippets\Group';
 
     /**
      * Defines hooks and filters for admin page.
@@ -31,8 +28,9 @@ class Admin
     {
         add_action('admin_menu', array(&$this, 'menu'));
         add_action('admin_init', array(&$this, 'init'));
+        add_action('admin_init', array('PostSnippets\ImportExport', 'maybe_send_export'));
         add_action('current_screen', array(&$this, 'addHeaderXss'));
-        add_filter('plugin_action_links_' . plugin_basename(PS_MAIN_FILE_PATH), array(
+        add_filter('plugin_action_links_' . plugin_basename(POST_SNIPPETS_MAIN_FILE_PATH), array(
             $this,
             'actionLinks'
         ));
@@ -68,7 +66,8 @@ class Admin
      * Render the chatbot modal HTML
      */
     public function chatbot_ai_modal() {
-        if ( ! isset ( $_GET['page'] ) || ! in_array( $_GET['page'], ['post-snippets-edit','post-snippets-edit-css','post-snippets-edit-js'] ) ) {
+        $page = \PostSnippets::current_page_slug();
+        if ( ! in_array( $page, array( 'post-snippets-edit', 'post-snippets-edit-css', 'post-snippets-edit-js' ), true ) ) {
             return;
         }
 
@@ -113,23 +112,32 @@ class Admin
 
         wp_register_script(
             'post-snippets-block',
-            PS_URL . 'src/blocks/blocks.build.js',
-            array('wp-blocks', 'wp-editor', 'wp-element')
+            POST_SNIPPETS_URL . 'src/blocks/blocks.build.js',
+            array('wp-blocks', 'wp-editor', 'wp-element', 'wp-i18n', 'wp-components'),
+            POST_SNIPPETS_VERSION,
+            true
         );
 
         register_block_type('greentreelabs/post-snippets-block', array(
             'editor_script' => 'post-snippets-block',
             // 'render_callback'   => array($this, 'render_block_content'),
             'render_callback' => function ($attributes) {
-                return PSallSnippets::render_block_content($attributes);
+                return wp_kses_post( (string) PSallSnippets::render_block_content( $attributes ) );
             },
         ));
 
-        wp_localize_script('post-snippets-block', 'all_snippets', array(
-
-            'all_snippets' => PSallSnippets::get_all_snippets_gutenberg()
-
-        ));
+        $snippets_for_block = PSallSnippets::get_all_snippets_gutenberg();
+        wp_add_inline_script(
+            'post-snippets-block',
+            'window.all_snippets = ' . wp_json_encode(
+                array(
+                    'all_snippets' => array(
+                        'data' => $snippets_for_block,
+                    ),
+                )
+            ) . ';',
+            'before'
+        );
 
     }
 
@@ -161,7 +169,7 @@ class Admin
                     $this,
                     'allSnippetsPage',
                 ),
-                PS_URL . 'assets/icon.svg'
+                POST_SNIPPETS_URL . 'assets/icon.svg'
             );
 
             add_action("load-$optionPage", array($this, 'add_screen_options'));
@@ -244,8 +252,6 @@ class Admin
                 )
             );
 
-
-
             $snippetsImpExp = add_submenu_page(
                 'post-snippets',
                 __('Import/Export', 'post-snippets'),
@@ -278,8 +284,6 @@ class Admin
 				'chatbot_ai',
 			) );
 
-            add_submenu_page($this->_admin_page, __('👉 Get Pro Bundle', 'post-snippets'), sprintf('<span style="color:#adff2f!important;">👉 %1$s <b>%2$s</b>&nbsp;&nbsp;➤</span>', __('Get', 'post-snippets'), __('Pro Bundle', 'post-snippets')), $capability, $this->_admin_upgrade_page, '');
-
             /*$optionPage = add_submenu_page(
                 __( 'Post Snippets', 'post-snippets'),
                 __( 'Post Snippets', 'post-snippets'),
@@ -298,7 +302,7 @@ class Admin
                     $this,
                     'overviewPage',
                 ),
-                PS_URL . 'assets/icon.svg'
+                POST_SNIPPETS_URL . 'assets/icon.svg'
             );
         }
     }
@@ -327,19 +331,28 @@ class Admin
      */
     public function init()
     {
-        wp_register_script('post-snippets', plugins_url('/assets/post-snippets.js', \PostSnippets::FILE), array('jquery', 'wp-i18n'), PS_VERSION, true);
-        if (postsnippets_fs()->can_use_premium_code__premium_only()) {
-            wp_register_script('post-snippets-pro', plugins_url('/assets-pro/post-snippets-pro.js', \PostSnippets::FILE), array(
-                'jquery',
-                'post-snippets'
-            ), PS_VERSION, true);
-            // wp_register_script( 'quill', plugins_url( '/assets-pro/quill.min.js', \PostSnippets::FILE ), array(
-            //     'post-snippets-pro'
-            // ), PS_VERSION, true );
-        }
+        wp_register_script('post-snippets', plugins_url('/assets/post-snippets.js', \PostSnippets::FILE), array('jquery', 'wp-i18n'), POST_SNIPPETS_VERSION, true);
         wp_set_script_translations('post-snippets', 'post-snippets'); /**To use wp i18n in JS */
-        $this->scripts();
+        wp_register_style('post-snippets-icons', plugins_url('/assets/features.css', \PostSnippets::FILE), array(), POST_SNIPPETS_VERSION);
+        wp_register_style('post-snippets-newsletter', plugins_url('/assets/newsletter.css', \PostSnippets::FILE), array(), POST_SNIPPETS_VERSION);
+        add_action('admin_enqueue_scripts', array($this, 'scripts'));
         $this->registerSettings();
+    }
+
+    /**
+     * Whether the current admin screen belongs to this plugin.
+     *
+     * @param string $hook Current admin hook suffix.
+     * @return bool
+     */
+    public function is_plugin_admin_screen($hook = '')
+    {
+        $page = \PostSnippets::current_page_slug();
+        if ( 0 === strpos( $page, 'post-snippets' ) ) {
+            return true;
+        }
+
+        return is_string($hook) && false !== strpos($hook, 'post-snippets');
     }
 
     /**
@@ -347,8 +360,12 @@ class Admin
      *
      * @return void
      */
-    public function scripts()
+    public function scripts($hook = '')
     {
+        if (!$this->is_plugin_admin_screen($hook)) {
+            return;
+        }
+
         // Localize the strings in the script
         $translation_array = array(
             'invalid_shortcode' => __('Invalid shortcode name', 'post-snippets'),
@@ -357,27 +374,12 @@ class Admin
         );
         wp_localize_script('post-snippets', 'post_snippets', $translation_array);
 
-        // Add CSS for Pro features page
-        $features_style_url = plugins_url('/assets/features.css', \PostSnippets::FILE);
-        wp_register_style('post-snippets-icons', $features_style_url, array(), PS_VERSION);
         wp_enqueue_style('post-snippets-icons');
-
-        // Add CSS for icons
-        $features_style_url = plugins_url('/assets/icons.css', \PostSnippets::FILE);
-        wp_register_style('post-snippets-features', $features_style_url, array(), PS_VERSION);
-        wp_enqueue_style('post-snippets-features');
-
-        // Add CSS for newsletter opt-in
-        $features_style_url = plugins_url('/assets/newsletter.css', \PostSnippets::FILE);
-        wp_register_style('post-snippets-newsletter', $features_style_url, array(), PS_VERSION);
+        wp_enqueue_style('dashicons');
         wp_enqueue_style('post-snippets-newsletter');
 
-        // wp_enqueue_script( 'jquery-ui-sortable' );
         wp_enqueue_script('jquery-ui-dialog');
         wp_enqueue_script('underscore');
-
-
-
         wp_enqueue_script('post-snippets');
     }
 
@@ -406,7 +408,7 @@ class Admin
     public function actionLinks($links)
     {
 
-        $links[] = '<a href="' . PS_MAIN_PAGE_URL . '">' . __('Settings', 'post-snippets') . '</a>';
+        $links[] = '<a href="' . esc_url( POST_SNIPPETS_MAIN_PAGE_URL ) . '">' . esc_html__( 'Settings', 'post-snippets' ) . '</a>';
 
         return $links;
     }
@@ -442,7 +444,10 @@ class Admin
     {
         if (
             isset($_POST['post_snippets_user_nonce'])
-            && wp_verify_nonce($_POST['post_snippets_user_nonce'], 'post_snippets_user_options')
+            && wp_verify_nonce(
+                sanitize_text_field(wp_unslash($_POST['post_snippets_user_nonce'])),
+                'post_snippets_user_options'
+            )
         ) {
             $id = get_current_user_id();
             $render = isset($_POST['render']) ? true : false;
@@ -479,7 +484,7 @@ class Admin
     private function message($message)
     {
         if ($message) {
-            echo "<div class='updated'><p><strong>{$message}</strong></p></div>";
+            printf( '<div class="updated"><p><strong>%s</strong></p></div>', esc_html( $message ) );
         }
     }
 
@@ -512,27 +517,20 @@ class Admin
             )
         );
 
-        include PS_PATH . "/views/admin_news.php";
+        include POST_SNIPPETS_PATH . "/views/admin_news.php";
     }
 
     public function chatbot_ai() {
-        if (isset($_POST['ps_openai_api_key'])) {
-            check_admin_referer('ps_settings_group-options');
-            $api_key = sanitize_text_field($_POST['ps_openai_api_key']);
-            update_option('ps_openai_api_key', $api_key);
-            echo '<div class="updated"><p>Settings saved successfully.</p></div>';
-        }
-
-        $api_key = get_option('ps_openai_api_key');
+        $ai_ready = function_exists( 'wp_ai_client_prompt' ) && wp_ai_client_prompt()->is_supported_for_text_generation();
         ?>
         <div class="wrap ps-ai-settings-wrap">
             <div class="ps-ai-header-dashboard">
                 <div class="header-content">
                     <h1>AI Chatbot Mastery</h1>
-                    <p class="subtitle">Connect and configure your advanced AI assistant for intelligent code generation.</p>
+                    <p class="subtitle">The chatbot uses the AI provider connected in WordPress.</p>
                 </div>
-                <div class="status-badge <?php echo $api_key ? 'active' : 'inactive'; ?>">
-                    <span class="dot"></span> <?php echo $api_key ? 'Connected' : 'Disconnected'; ?>
+                <div class="status-badge <?php echo $ai_ready ? 'active' : 'inactive'; ?>">
+                    <span class="dot"></span> <?php echo $ai_ready ? esc_html__( 'Connected', 'post-snippets' ) : esc_html__( 'Disconnected', 'post-snippets' ); ?>
                 </div>
             </div>
 
@@ -540,25 +538,12 @@ class Admin
                 <div class="ps-ai-card main-settings">
                     <div class="card-header">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.778-7.778zM12 12V4m0 8l4-4m-4 4l-4-4"/></svg>
-                        <h2>Authentication</h2>
+                        <h2>WordPress AI</h2>
                     </div>
-                    <form method="post" action="">
-                        <?php settings_fields('ps_settings_group'); ?>
-                        <div class="input-group">
-                            <label for="ps_openai_api_key">OpenAI API Key</label>
-                            <div class="input-wrapper">
-                                <input type="password" 
-                                       name="ps_openai_api_key" 
-                                       id="ps_openai_api_key" 
-                                       value="<?php echo esc_attr($api_key); ?>" 
-                                       placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
-                                <span class="input-hint">Your keys are encrypted and stored securely.</span>
-                            </div>
-                        </div>
-                        <div class="card-footer">
-                            <?php submit_button('Update Configuration', 'primary large'); ?>
-                        </div>
-                    </form>
+                    <div class="card-body">
+                        <p><?php esc_html_e( 'Connect a provider under Settings → Connectors. The chatbot sends prompts through that connection.', 'post-snippets' ); ?></p>
+                        <p><a class="button button-primary" href="<?php echo esc_url( admin_url( 'options-connectors.php' ) ); ?>"><?php esc_html_e( 'Open Connectors', 'post-snippets' ); ?></a></p>
+                    </div>
                 </div>
 
                 <div class="ps-ai-card help-card">
@@ -571,22 +556,22 @@ class Admin
                             <li>
                                 <span class="step-num">1</span>
                                 <div>
-                                    <strong>Get Your Key</strong>
-                                    <p>Visit <a href="https://platform.openai.com/api-keys" target="_blank">OpenAI Dashboard</a> to create a new secret key.</p>
+                                    <strong>Open Connectors</strong>
+                                    <p><?php esc_html_e( 'Go to Settings → Connectors and choose the AI provider for this site.', 'post-snippets' ); ?></p>
                                 </div>
                             </li>
                             <li>
                                 <span class="step-num">2</span>
                                 <div>
-                                    <strong>Set Quotas</strong>
-                                    <p>Ensure your account has an active balance or credit to use the API.</p>
+                                    <strong>Connect the provider</strong>
+                                    <p><?php esc_html_e( 'Add the provider credentials there. Post Snippets does not store its own API key.', 'post-snippets' ); ?></p>
                                 </div>
                             </li>
                             <li>
                                 <span class="step-num">3</span>
                                 <div>
                                     <strong>Go Live</strong>
-                                    <p>Paste the key here and start chatting with the assistant on any snippet edit page.</p>
+                                    <p><?php esc_html_e( 'Open any snippet edit page and start chatting with the assistant.', 'post-snippets' ); ?></p>
                                 </div>
                             </li>
                         </ul>
@@ -632,22 +617,6 @@ class Admin
         </div>
         <?php
     }
-
-    public function restPage()
-    {
-        ?>
-        <div class="wrap">
-            <form method="post" action="options.php">
-                <?php settings_fields('ps_rest_fields'); ?>
-
-                <?php do_settings_sections('ps-rest-settings'); ?>
-                <?php submit_button(); ?>
-            </form>
-        </div>
-        <?php
-    }
-
-
 
     /**
      * Creates the all snippets administration page.
@@ -706,7 +675,7 @@ class Admin
     public function tabOptions()
     {
         // echo '<p class="description post-snippets-documentation-note">';
-        // _e( 'Click \'Help\' in the top right for the documentation!', 'post-snippets' );
+        // esc_html_e( 'Click \'Help\' in the top right for the documentation!', 'post-snippets' );
         // echo '</p>';
 
         ?>
@@ -716,7 +685,7 @@ class Admin
             <!-- <form id="posts-filter" method="post"> -->
             <?php
             $data = array();
-            echo View::render('admin_options', $data);
+            include dirname( __DIR__, 2 ) . '/views/admin_options.php';
             ?>
             <!-- </form> -->
         </div>
@@ -734,25 +703,43 @@ class Admin
     public function tabTools()
     {
         // echo '<p class="description post-snippets-documentation-note">';
-        // _e( 'Click \'Help\' in the top right for the documentation!', 'post-snippets' );
+        // esc_html_e( 'Click \'Help\' in the top right for the documentation!', 'post-snippets' );
         // echo '</p>';
 
         $ie = new ImportExport();
 
         // Create header and export html form
-        printf("<h3>%s</h3>", __('Import/Export', 'post-snippets'));
-        printf("<h4>%s</h4>", __('Export', 'post-snippets'));
+        printf( '<h3>%s</h3>', esc_html__( 'Import/Export', 'post-snippets' ) );
+        printf( '<h4>%s</h4>', esc_html__( 'Export', 'post-snippets' ) );
         echo '<form method="post">';
         wp_nonce_field('postsnippets_export', 'postsnippets_export_nonce');
         echo '<p>';
-        _e('Export your snippets for backup or to import them on another site.', 'post-snippets');
+        esc_html_e('Export your snippets for backup or to import them on another site.', 'post-snippets');
         echo '</p>';
-        printf("<input type='submit' class='button' name='postsnippets_export' value='%s' />", __('Export Snippets', 'post-snippets'));
+        printf( '<input type="submit" class="button" name="postsnippets_export" value="%s" />', esc_attr__( 'Export Snippets', 'post-snippets' ) );
         echo '</form>';
 
-        // Export logic, and import html form and logic
-        $ie->exportAllSnippets();
-        echo $ie->importSnippets();
+        // The import markup is a file form. wp_kses_post() removes form and input tags.
+        echo wp_kses(
+            $ie->importSnippets(),
+            array(
+                'br'     => array(),
+                'strong' => array(),
+                'p'      => array(),
+                'form'   => array(
+                    'method'  => true,
+                    'enctype' => true,
+                ),
+                'input'  => array(
+                    'type'  => true,
+                    'name'  => true,
+                    'id'    => true,
+                    'value' => true,
+                    'class' => true,
+                    'accept' => true,
+                ),
+            )
+        );
     }
 
     /**
@@ -764,7 +751,7 @@ class Admin
     {
         $features = new Features();
 
-        echo $features->showFeatures();
+        echo wp_kses_post( $features->showFeatures() );
 
     }
 
@@ -783,7 +770,7 @@ class Admin
         echo '<div class="wrap">';
         echo '<h2>Post Snippets</h2>';
         echo '<p>';
-        _e('This is an overview of all snippets defined for this site. These snippets are inserted into posts from the post editor using the Post Snippets button. You can choose to see the snippets here as-is or as they are actually rendered on the website. Enabling rendered snippets for this overview might look strange if the snippet have dependencies on variables, CSS or other parameters only available on the frontend. If that is the case it is recommended to keep this option disabled.', 'post-snippets');
+        esc_html_e('This is an overview of all snippets defined for this site. These snippets are inserted into posts from the post editor using the Post Snippets button. You can choose to see the snippets here as-is or as they are actually rendered on the website. Enabling rendered snippets for this overview might look strange if the snippet have dependencies on variables, CSS or other parameters only available on the frontend. If that is the case it is recommended to keep this option disabled.', 'post-snippets');
         echo '</p>';
 
         // Form
@@ -803,17 +790,15 @@ class Admin
             foreach ($snippets as $key => $snippet) {
                 echo "<hr style='border: none;border-top:1px dashed #aaa; margin:24px 0;' />";
 
-                echo "<h3>{$snippet['title']}";
+                echo '<h3>' . esc_html( $snippet['title'] );
                 if ($snippet['description']) {
-                    echo "<span class='description'> {$snippet['description']}</span>";
+                    echo " <span class='description'>" . esc_html( $snippet['description'] ) . '</span>';
                 }
-                echo "</h3>";
+                echo '</h3>';
 
                 if ($snippet['vars']) {
-                    printf("<strong>%s:</strong> {$snippet['vars']}<br/>", __('Variables', 'post-snippets'));
+                    printf( '<strong>%s:</strong> %s<br/>', esc_html__( 'Variables', 'post-snippets' ), esc_html( $snippet['vars'] ) );
                 }
-
-                // echo "<strong>Variables:</strong> {$snippet['vars']}<br/>";
 
                 $options = array();
                 if ($snippet['shortcode']) {
@@ -826,16 +811,16 @@ class Admin
                     array_push($options, 'wptexturize');
                 }
                 if ($options) {
-                    printf("<strong>%s:</strong> %s<br/>", __('Options', 'post-snippets'), implode(', ', $options));
+                    printf( '<strong>%s:</strong> %s<br/>', esc_html__( 'Options', 'post-snippets' ), esc_html( implode( ', ', $options ) ) );
                 }
 
-                printf("<br/><strong>%s:</strong><br/>", __('Snippet', 'post-snippets'));
+                printf( '<br/><strong>%s:</strong><br/>', esc_html__( 'Snippet', 'post-snippets' ) );
                 if ($render) {
-                    echo do_shortcode($snippet['snippet']);
+                    echo wp_kses_post( do_shortcode( $snippet['snippet'] ) );
                 } else {
-                    echo "<code>";
-                    echo nl2br(htmlspecialchars($snippet['snippet'], ENT_NOQUOTES));
-                    echo "</code>";
+                    echo '<code>';
+                    echo nl2br( esc_html( $snippet['snippet'] ) );
+                    echo '</code>';
                 }
             }
         }
@@ -859,7 +844,11 @@ class Admin
 
         register_setting(
             \PostSnippets::SETTINGS,
-            \PostSnippets::SETTINGS
+            \PostSnippets::SETTINGS,
+            array(
+                'type'              => 'array',
+                'sanitize_callback' => array($this, 'sanitizeSettings'),
+            )
         );
 
         add_settings_section(
@@ -954,20 +943,34 @@ class Admin
      *
      * @return  void
      */
+    /**
+     * Sanitize plugin options saved through register_setting().
+     *
+     * @param mixed $input Raw option payload.
+     * @return array
+     */
+    public function sanitizeSettings($input)
+    {
+        $output = is_array(get_option(\PostSnippets::SETTINGS, array())) ? get_option(\PostSnippets::SETTINGS, array()) : array();
+        $input  = is_array($input) ? $input : array();
+
+        $output['exclude_from_custom_editors'] = ! empty($input['exclude_from_custom_editors']) ? 1 : 0;
+        $output['complete_uninstall']          = ! empty($input['complete_uninstall']) ? 1 : 0;
+
+        $allowed_duplicate = array('allow_duplicate', 'replace_duplicate', 'skip_duplicate');
+        $duplicate         = isset($input[\PostSnippets::DUPLICATE_SETTINGS]) ? sanitize_key($input[\PostSnippets::DUPLICATE_SETTINGS]) : '';
+        $output[\PostSnippets::DUPLICATE_SETTINGS] = in_array($duplicate, $allowed_duplicate, true) ? $duplicate : 'skip_duplicate';
+
+        return $output;
+    }
+
     public function cbExcludeFromCustomEditors($args)
     {
         $checked = isset($this->settings[$args['id']]) ?
             $this->settings[$args['id']] :
             false;
 
-        echo "<input type='checkbox' id='{$args['id']}' ";
-        echo "name='" . \PostSnippets::SETTINGS . "[{$args['id']}]' value='1' ";
-        if ($checked) {
-            echo 'checked ';
-        }
-        echo " />";
-
-        echo "<span class='description'>{$args['description']}</span>";
+        $this->render_choice( $args, 'checkbox', \PostSnippets::SETTINGS . '[' . $args['id'] . ']', '1', (bool) $checked );
     }
 
 
@@ -984,14 +987,7 @@ class Admin
             $this->settings[$args['id']] :
             false;
 
-        echo "<input type='checkbox' id='{$args['id']}' ";
-        echo "name='" . \PostSnippets::SETTINGS . "[{$args['id']}]' value='1' ";
-        if ($checked) {
-            echo 'checked ';
-        }
-        echo " />";
-
-        echo "<span class='description'>{$args['description']}</span>";
+        $this->render_choice( $args, 'checkbox', \PostSnippets::SETTINGS . '[' . $args['id'] . ']', '1', (bool) $checked );
     }
 
 
@@ -1006,14 +1002,13 @@ class Admin
     {
         $checked = $this->pspro_isDuplicateOptionChecked($args['id']);
 
-        echo "<input type='radio' id='{$args['id']}' ";
-        echo "name='" . \PostSnippets::SETTINGS . "[" . \PostSnippets::DUPLICATE_SETTINGS . "]' value='{$args['id']}' ";
-        if ($checked) {
-            echo 'checked ';
-        }
-        echo " />";
-
-        echo "<span class='description'>{$args['description']}</span>";
+        $this->render_choice(
+            $args,
+            'radio',
+            \PostSnippets::SETTINGS . '[' . \PostSnippets::DUPLICATE_SETTINGS . ']',
+            $args['id'],
+            (bool) $checked
+        );
     }
 
 
@@ -1028,14 +1023,13 @@ class Admin
     {
         $checked = $this->pspro_isDuplicateOptionChecked($args['id']);
 
-        echo "<input type='radio' id='{$args['id']}' ";
-        echo "name='" . \PostSnippets::SETTINGS . "[" . \PostSnippets::DUPLICATE_SETTINGS . "]' value='{$args['id']}' ";
-        if ($checked) {
-            echo 'checked ';
-        }
-        echo " />";
-
-        echo "<span class='description'>{$args['description']}</span>";
+        $this->render_choice(
+            $args,
+            'radio',
+            \PostSnippets::SETTINGS . '[' . \PostSnippets::DUPLICATE_SETTINGS . ']',
+            $args['id'],
+            (bool) $checked
+        );
     }
 
 
@@ -1050,14 +1044,36 @@ class Admin
     {
         $checked = $this->pspro_isDuplicateOptionChecked($args['id']);
 
-        echo "<input type='radio' id='{$args['id']}' ";
-        echo "name='" . \PostSnippets::SETTINGS . "[" . \PostSnippets::DUPLICATE_SETTINGS . "]' value='{$args['id']}' ";
-        if ($checked) {
-            echo 'checked ';
-        }
-        echo " />";
+        $this->render_choice(
+            $args,
+            'radio',
+            \PostSnippets::SETTINGS . '[' . \PostSnippets::DUPLICATE_SETTINGS . ']',
+            $args['id'],
+            (bool) $checked
+        );
+    }
 
-        echo "<span class='description'>{$args['description']}</span>";
+    /**
+     * Print one settings checkbox or radio with escaped attributes.
+     *
+     * @param array  $args        Field arguments.
+     * @param string $type        checkbox or radio.
+     * @param string $name        Input name.
+     * @param string $value       Input value.
+     * @param bool   $checked     Whether the control is selected.
+     * @return void
+     */
+    private function render_choice( $args, $type, $name, $value, $checked )
+    {
+        printf(
+            '<input type="%1$s" id="%2$s" name="%3$s" value="%4$s"%5$s />',
+            esc_attr( $type ),
+            esc_attr( $args['id'] ),
+            esc_attr( $name ),
+            esc_attr( $value ),
+            $checked ? ' checked' : ''
+        );
+        printf( '<span class="description">%s</span>', esc_html( $args['description'] ) );
     }
 
     public function pspro_isDuplicateOptionChecked($option = '')
@@ -1093,13 +1109,13 @@ class Admin
      */
     public static function checkbox($label, $name, $checked)
     {
-        echo "<label for=\"{$name}\">";
-        printf('<input type="checkbox" name="%1$s" id="%1$s" value="true"', $name);
+        printf( '<label for="%1$s"><input type="checkbox" name="%1$s" id="%1$s" value="true"', esc_attr( $name ) );
         if ($checked) {
             echo ' checked';
         }
-        echo ' />';
-        echo " {$label}</label><br/>";
+        echo ' /> ';
+        echo esc_html( $label );
+        echo '</label><br/>';
     }
 
     /**
@@ -1118,13 +1134,20 @@ class Admin
      */
     public static function submit($name, $label, $class = 'button-primary', $wrap = true)
     {
-        $btn = sprintf('<input type="submit" name="%s" value="%s" class="%s" />&nbsp;&nbsp;&nbsp;', $name, $label, $class);
-
-        if ($wrap) {
-            $btn = "<div class=\"submit\">{$btn}</div>";
+        if ( $wrap ) {
+            echo '<div class="submit">';
         }
 
-        echo $btn;
+        printf(
+            '<input type="submit" name="%1$s" value="%2$s" class="%3$s" />&nbsp;&nbsp;&nbsp;',
+            esc_attr( $name ),
+            esc_attr( $label ),
+            esc_attr( $class )
+        );
+
+        if ( $wrap ) {
+            echo '</div>';
+        }
     }
 
     /**
@@ -1139,57 +1162,62 @@ class Admin
     {
 
         // Hide newsletter opt-in if option is true
-        if (get_option('ps_hide_admin_notice_newsletter') == true) {
+        if ( \PostSnippets::migrate_option( 'post_snippets_hide_newsletter_notice', 'ps_hide_admin_notice_newsletter', false ) ) {
             return;
         }
 
         // Set option if "hide" button click detected (custom querystring value set to 1).
-        if (!empty($_REQUEST['ps-dismiss-newsletter-nag'])) {
-            update_option('ps_hide_admin_notice_newsletter', true);
+        if ( isset( $_GET['post-snippets-dismiss-newsletter'] ) ) {
+            $nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+            if ( wp_verify_nonce( $nonce, 'post_snippets_dismiss_newsletter' ) ) {
+                update_option('post_snippets_hide_newsletter_notice', true);
+                delete_option('ps_hide_admin_notice_newsletter');
+            }
 
             return;
         }
 
-        // Show newsletter notice.
-        if (get_current_screen()->id == 'settings_page_post-snippets/post-snippets') {
-            $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'snippets';
-            if ($active_tab != 'features') {
-                include_once(PS_PATH . '/views/admin_notice_newsletter.php');
-            }
+        $screen = get_current_screen();
+        if ( ! $screen ) {
+            return;
+        }
 
+        // Show newsletter notice on Post Snippets screens only.
+        if ( false !== strpos( $screen->id, 'post-snippets' ) ) {
+            include_once(POST_SNIPPETS_PATH . '/views/admin_notice_newsletter.php');
         }
     }
 
 
     /**
-     *
-     * Show 'Get started' admin notice', everywhere.
-     * Not when user already clicked or dismissed.
+     * Dismissible welcome notice on Post Snippets screens only.
      *
      * @since   2.5.4
      */
     public function admin_notice_get_started()
     {
 
-        // Hide newsletter opt-in if option is true
-        if (get_option('ps_hide_admin_notice_get_started') == true) {
+        if ( \PostSnippets::migrate_option( 'post_snippets_hide_get_started_notice', 'ps_hide_admin_notice_get_started', false ) ) {
             return;
         }
 
-        // Set option if "hide" button click detected (custom query string value set to 1).
-        if (!empty($_REQUEST['ps-dismiss-get-started-nag'])) {
-            update_option('ps_hide_admin_notice_get_started', true);
-
-            return;
-        }
-
-        // Show newsletter notice.
-        if (strpos(get_current_screen()->id, '/post-snippets') == false) {
-            $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'snippets';
-            if ($active_tab != 'features') {
-                include_once(PS_PATH . '/views/admin_notice_get_started.php');
+        if ( isset( $_GET['post-snippets-dismiss-get-started'] ) ) {
+            $nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+            if ( wp_verify_nonce( $nonce, 'post_snippets_dismiss_get_started' ) ) {
+                update_option('post_snippets_hide_get_started_notice', true);
+                delete_option('ps_hide_admin_notice_get_started');
             }
 
+            return;
+        }
+
+        $screen = get_current_screen();
+        if ( ! $screen ) {
+            return;
+        }
+
+        if ( false !== strpos( $screen->id, 'post-snippets' ) ) {
+            include_once(POST_SNIPPETS_PATH . '/views/admin_notice_get_started.php');
         }
     }
 

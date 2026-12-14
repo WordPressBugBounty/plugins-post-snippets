@@ -113,7 +113,7 @@ msgid "Post Snippets"
 msgstr "Post Snippets"
 
 #. Plugin URI of an extension
-msgid "http://coding.cglounge.com/wordpress-plugins/post-snippets/"
+msgid "https://www.postsnippets.com/"
 msgstr "https://www.postsnippets.com/"
 
 #. Description of an extension
@@ -121,9 +121,9 @@ msgid "Stores snippets of HTML code or reoccurring text that you often use in yo
 msgstr "Almacena de snippets(fragmentos) de código HTML o texto recurrente para usarlo en tus entradas. Puedes utilizar las variables predefinidas para reemplazar partes del snippet(fragmento) en inserción. Todos los snippets(fragmentos) están disponibles en el editor de entradas con un botón de TinyMCE, Quicktags o Shortcodes."
 
 #. Author of an extension
-msgid "Johan Steen"
-msgstr "GreenTreeLabs"
+msgid "Postsnippets"
+msgstr "Postsnippets"
 
 #. Author URI of an extension
-msgid "http://coding.cglounge.com/"
+msgid "https://www.postsnippets.com/"
 msgstr "https://www.postsnippets.com/"

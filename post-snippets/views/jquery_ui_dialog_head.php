@@ -1,28 +1,20 @@
 <?php 
 if ( ! defined( 'ABSPATH' ) ) exit;
+
+if ( ! function_exists( 'post_snippets_dialog_head' ) ) {
+function post_snippets_dialog_head( $snippets, $snippet_stack ) {
 ?>
 
 <!-- START: c and related functions -->
 <script type='text/javascript'>
     <?php
-    foreach ($snippetStack as $snippetVarString) {
-        echo $snippetVarString;
+    foreach ( $snippet_stack as $snippet_item ) {
+        $snippet_key = isset( $snippet_item['key'] ) ? (int) $snippet_item['key'] : 0;
+        $snippet_value = isset( $snippet_item['value'] ) ? (string) $snippet_item['value'] : '';
+        echo 'var postsnippet_' . absint( $snippet_key ) . ' = ' . wp_json_encode( $snippet_value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ";\n";
     } ?>
 
     jQuery(document).ready(function($){
-        <?php
-        # Create js variables for all form fields
-        foreach ($snippets as $key => $snippet) {
-            $snippet_vars = PostSnippets\Shortcode::filterVars( $snippet['snippet_vars'] );
-            if (!empty($snippet_vars)) {
-                foreach ($snippet_vars as $name => $val) {
-                    $varname = "var_" . $key . "_" . $name;
-                    echo "var {$varname} = $( \"#{$varname}\" );\n";
-                }
-            }
-
-        }
-        ?>
         // We do the check to see if post snippets dialog is in the footer.
         // Some plugins, like 'download monitor' uses WordPress admin bootstrap and
         // then bring in admin_head but not admin_footer. So to allow other plugins
@@ -62,20 +54,17 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                                 }
 
                                 foreach ($snippets as $key => $snippet) {
+                                    $tab_id = absint( $key );
                                     ?>
-                                    if (selected == <?php echo $key;
-                                    ?>) {
-                                        insert_snippet = postsnippet_<?php echo $key;
-                                    ?>;
+                                    if (selected == <?php echo absint( $tab_id ); ?>) {
+                                        insert_snippet = postsnippet_<?php echo absint( $tab_id ); ?>;
                                         <?php
                                         $snippet_vars = PostSnippets\Shortcode::filterVars( $snippet['snippet_vars'] );
                                     if (!empty($snippet_vars)) {
                                         foreach ($snippet_vars as $name => $val) {
-                                            $varname = "var_" . $key . "_" . $name;
+                                            $field_id = 'var_' . $tab_id . '_' . preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $name );
                                             ?>
-                                                insert_snippet = insert_snippet.replace(/\{<?php echo $name;
-                                            ?>\}/g, <?php echo $varname;
-                                            ?>.val());
+                                                insert_snippet = insert_snippet.replace(new RegExp('\\{' + <?php echo wp_json_encode( (string) $name ); ?> + '\\}', 'g'), jQuery(<?php echo wp_json_encode( '#' . $field_id ); ?>).val());
                                         <?php
 
                                         }
@@ -112,3 +101,6 @@ if ( ! defined( 'ABSPATH' ) ) exit;
     var post_snippets_caller = '';
 </script>
 <!-- END: Post Snippets jQuery UI and related functions -->
+<?php
+}
+}

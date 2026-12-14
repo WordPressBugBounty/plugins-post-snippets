@@ -2,21 +2,21 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 ?>
 
-<h2><?php _e('Filters', 'post-snippets'); ?> (<em><?php _e('for developers', 'post-snippets'); ?></em>)</h2>
+<h2><?php esc_html_e('Filters', 'post-snippets'); ?> (<em><?php esc_html_e('for developers', 'post-snippets'); ?></em>)</h2>
 
-<p><?php _e('The following filters are available for hooking into the plugin:', 'post-snippets'); ?></p>
+<p><?php esc_html_e('The following filters are available for hooking into the plugin:', 'post-snippets'); ?></p>
 
 <ul>
-  <li><strong>post_snippets_import</strong>&nbsp;&nbsp;&nbsp;<em>serialized array</em>&nbsp;&nbsp;&nbsp;<?php _e('Modify snippets and related data before the imported file populates the snippets.', 'post-snippets'); ?></li>
-  <li><strong>post_snippets_export</strong>&nbsp;&nbsp;&nbsp;<em>serialized array</em>&nbsp;&nbsp;&nbsp;<?php _e('Modify snippets and related data before the export file is created.', 'post-snippets'); ?></li>
-  <li><strong>post_snippets_snippets_list</strong>&nbsp;&nbsp;&nbsp;<em>array</em>&nbsp;&nbsp;&nbsp;<?php _e('Modify the array of snippets that are used as the snippet list for the jQuery UI dialog in the edit post screen.', 'post-snippets'); ?></li>
+  <li><strong>post_snippets_import</strong>&nbsp;&nbsp;&nbsp;<em>serialized array</em>&nbsp;&nbsp;&nbsp;<?php esc_html_e('Modify snippets and related data before the imported file populates the snippets.', 'post-snippets'); ?></li>
+  <li><strong>post_snippets_export</strong>&nbsp;&nbsp;&nbsp;<em>serialized array</em>&nbsp;&nbsp;&nbsp;<?php esc_html_e('Modify snippets and related data before the export file is created.', 'post-snippets'); ?></li>
+  <li><strong>post_snippets_snippets_list</strong>&nbsp;&nbsp;&nbsp;<em>array</em>&nbsp;&nbsp;&nbsp;<?php esc_html_e('Modify the array of snippets that are used as the snippet list for the jQuery UI dialog in the edit post screen.', 'post-snippets'); ?></li>
 </ul>
 
-<h3><?php _e('Examples', 'post-snippets'); ?></h3>
+<h3><?php esc_html_e('Examples', 'post-snippets'); ?></h3>
 
 <strong>post_snippets_export</strong>
 <pre><code>// Filter Exported Snippets
-function ps_export( $snippets )
+function post_snippets_filter_export( $snippets )
 {
   $snippets = unserialize( $snippets );
   foreach ( $snippets as &$snippet ) {
@@ -25,11 +25,11 @@ function ps_export( $snippets )
   }
   return serialize( $snippets );
 }
-add_filter( 'post_snippets_export', 'ps_export' );</code></pre>
+add_filter( 'post_snippets_export', 'post_snippets_filter_export' );</code></pre>
 
 <strong>post_snippets_import</strong>
 <pre><code>// Filter Imported Snippets
-function ps_import( $snippets )
+function post_snippets_filter_import( $snippets )
 {
   $snippets = unserialize( $snippets );
   foreach ( $snippets as &$snippet ) {
@@ -38,4 +38,4 @@ function ps_import( $snippets )
   }
   return serialize( $snippets );
 }
-add_filter( 'post_snippets_import', 'ps_import' );</code></pre>
+add_filter( 'post_snippets_import', 'post_snippets_filter_import' );</code></pre>

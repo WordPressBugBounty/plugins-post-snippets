@@ -7,8 +7,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * Post Snippets Features.
  *
  *
- * @author   GreenTreeLabs <info at postsnippets dot com>
- * @link     https://www.postsnippets.com
+ * @author   WPExperts <support@wpexperts.io>
+ * @link     https://www.wpexperts.io
  */
 
 class Features {

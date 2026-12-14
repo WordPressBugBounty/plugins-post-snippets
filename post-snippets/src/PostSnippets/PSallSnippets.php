@@ -62,7 +62,7 @@ if (class_exists('PostSnippets')) {
                 'duplicate' => sprintf('<button class="link_style_button" type=%s name=%s value=%s>%s</button>', esc_attr('submit'), 'duplicate', $item['ID'], esc_attr__('Duplicate', 'post-snippets')),
             );
 
-            return sprintf('%1$s %2$s', $item['snippet_title'], $this->row_actions($actions));
+            return sprintf( '%1$s %2$s', esc_html( $item['snippet_title'] ), $this->row_actions( $actions ) );
         }
 
 
@@ -99,6 +99,16 @@ if (class_exists('PostSnippets')) {
          * Add extra markup in the toolbars before or after the list
          * @param string $which, helps you decide if you add the markup after (bottom) or before (top) the list
          */
+        /**
+         * Status filter from the list table. Empty when no filter is selected.
+         *
+         * @return string
+         */
+        private static function filter_status() {
+            $status = sanitize_text_field( (string) filter_input( INPUT_GET, 'status', FILTER_UNSAFE_RAW ) );
+            return ( '0' === $status || '1' === $status ) ? $status : '';
+        }
+
         function extra_tablenav($which)
         {
 
@@ -111,13 +121,13 @@ if (class_exists('PostSnippets')) {
                         for="filter_by_status"><?php esc_html_e('Filter by status', 'post-snippets') ?></label>
                     <select name="status" id="filter_by_status" class="postform">
                         <option value="-1"> <?php esc_html_e('Select Status', 'post-snippets') ?></option>
-                        <option value="1" <?php echo esc_attr((1 == ($_REQUEST['status'] ?? '')) ? " selected" : ''); ?>>
+                        <option value="1" <?php echo esc_attr( ( '1' === self::filter_status() ) ? ' selected' : '' ); ?>>
                             <?php esc_html_e('Active', 'post-snippets') ?></option>
-                        <option value="0" <?php echo esc_attr((0 == ($_REQUEST['status'] ?? '')) ? " selected" : ''); ?>>
+                        <option value="0" <?php echo esc_attr( ( '0' === self::filter_status() ) ? ' selected' : '' ); ?>>
                             <?php esc_html_e('Inactive', 'post-snippets') ?></option>
                     </select>
                     <input type="submit" name="status_filter_action" id="post-query-submit" class="button action"
-                        value="<?php esc_html_e('Filter', 'post-snippets') ?>">
+                        value="<?php esc_attr_e('Filter', 'post-snippets') ?>">
 
                 </div>
 
@@ -137,12 +147,15 @@ if (class_exists('PostSnippets')) {
             $this->trigger_hover_action();
             $this->process_bulk_action();
             $this->process_bulk_upload();
-            $this->process_bulk_download();
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
 
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
-            $group_table_name = $wpdb->prefix . \PostSnippets::GROUP_TABLE_NAME;
 
             // $snippets_query = $this->process_bulk_filter($table_name);
 
@@ -154,7 +167,7 @@ if (class_exists('PostSnippets')) {
 
                 $data = $snippets;
 
-                foreach ($data as $key => $value) { /**Changing group name and status and date*/
+                foreach ($data as $key => $value) {
 
                     $data[$key]['snippet_status'] = ($data[$key]['snippet_status'] == 1 ? esc_attr__('Active', 'post-snippets') : esc_attr__('InActive', 'post-snippets'));
                     $date = $data[$key]['snippet_date'];
@@ -247,13 +260,12 @@ if (class_exists('PostSnippets')) {
                 case 'snippet_title':
                 case 'snippet_desc':
                 case 'snippet_status':
-                case 'snippet_group':
                 case 'snippet_date':
                     $content = $this->col_content_short_length($item[$column_name]);
                     return $content;
 
                 default:
-                    return print_r($item, true);
+                    return '';
             }
         }
 
@@ -281,13 +293,15 @@ if (class_exists('PostSnippets')) {
             $order = 'asc';
 
             // If orderby is set, use this as the sort column
-            if (!empty($_GET['orderby'])) {
-                $orderby = $_GET['orderby'];
+            $requested_orderby = sanitize_key( (string) filter_input( INPUT_GET, 'orderby', FILTER_UNSAFE_RAW ) );
+            if ( in_array( $requested_orderby, array( 'ID', 'snippet_title', 'snippet_desc', 'snippet_status', 'snippet_date' ), true ) ) {
+                $orderby = $requested_orderby;
             }
 
             // If order is set use this as the order
-            if (!empty($_GET['order'])) {
-                $order = $_GET['order'];
+            $requested_order = sanitize_key( (string) filter_input( INPUT_GET, 'order', FILTER_UNSAFE_RAW ) );
+            if ( 'desc' === $requested_order ) {
+                $order = 'desc';
             }
 
 
@@ -366,17 +380,15 @@ if (class_exists('PostSnippets')) {
         {
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
 
-            $snippet_groups = maybe_unserialize($wpdb->get_var($wpdb->prepare("SELECT snippet_group FROM $table_name WHERE ID = %d", $snippet_id)));
-
-            if ($wpdb->delete($table_name, array('ID' => $snippet_id), array('%d'))) {
-
-                if (!empty($snippet_groups)) {  /**It should have atleast one group, the default group, but just in case */
-
-                    Edit::change_group_count($snippet_groups, 'decrement');
-
-                }
+            wp_cache_flush_group( 'post_snippets' );
+            if ( $wpdb->delete( $table_name, array( 'ID' => $snippet_id ), array( '%d' ) ) ) {
                 return true;
             }
 
@@ -396,6 +408,11 @@ if (class_exists('PostSnippets')) {
         {
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
 
             if (!is_array($snippet_ids)) {
@@ -408,7 +425,7 @@ if (class_exists('PostSnippets')) {
 
             foreach ($snippet_ids as $key => $snippet_id) {
                 $snippet_id = intval($snippet_id);
-                $snippet_status = $wpdb->get_var($wpdb->prepare("SELECT snippet_status FROM $table_name WHERE ID = %d", $snippet_id));       /**Getting It's Status */
+                $snippet_status = $wpdb->get_var( $wpdb->prepare( 'SELECT snippet_status FROM %i WHERE ID = %d', $table_name, $snippet_id ) );
 
                 if ($action == 1 && $snippet_status != 1) {    /**If its Already Active, Skip */
 
@@ -440,7 +457,8 @@ if (class_exists('PostSnippets')) {
         private function update_snippet_status($snippet_id, $action, $table_name, $wpdb)
         {
 
-            $status_updated = $wpdb->update(
+            $status_updated = wp_cache_flush_group( 'post_snippets' );
+            $wpdb->update(
                 $table_name,
                 array(              /**Data to be updated */
                     'snippet_status' => $action,
@@ -470,17 +488,25 @@ if (class_exists('PostSnippets')) {
         {
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
 
-            $current_time = (current_time('mysql'));
+            $current_time = current_time( 'mysql' );
+            $snippet_id   = absint( $snippet_id );
 
-            $snippet_title = $wpdb->get_var($wpdb->prepare("SELECT snippet_title FROM $table_name WHERE ID = %d", $snippet_id));
-            $snippet_title = Edit::number_duplicate_snippet_title($snippet_title);
-            $snippet_title = trim($snippet_title);
+            $snippet_title = $wpdb->get_var( $wpdb->prepare( 'SELECT snippet_title FROM %i WHERE ID = %d', $table_name, $snippet_id ) );
+            $snippet_title = Edit::number_duplicate_snippet_title( (string) $snippet_title );
+            $snippet_title = trim( $snippet_title );
 
-            $data = $wpdb->query($wpdb->prepare("INSERT INTO $table_name
-                    (snippet_group,
-                     snippet_title,
+            $data = wp_cache_flush_group( 'post_snippets' );
+            $wpdb->query(
+                $wpdb->prepare(
+                    "INSERT INTO %i
+                    (snippet_title,
                      snippet_content,
                      snippet_date,
                      snippet_vars,
@@ -488,27 +514,28 @@ if (class_exists('PostSnippets')) {
                      snippet_status,
                      snippet_shortcode,
                      snippet_php,
-                     snippet_wptexturize) 
-                     SELECT 
-                     snippet_group,
-                     '$snippet_title',
+                     snippet_wptexturize)
+                     SELECT
+                     %s,
                      snippet_content,
-                     '$current_time',
+                     %s,
                      snippet_vars,
                      snippet_desc,
                      snippet_status,
                      snippet_shortcode,
                      snippet_php,
                      snippet_wptexturize
-                     FROM $table_name WHERE ID = %d", $snippet_id));
+                     FROM %i WHERE ID = %d",
+                    $table_name,
+                    $snippet_title,
+                    $current_time,
+                    $table_name,
+                    $snippet_id
+                )
+            );
 
 
             if ($data) {
-
-                $snippet_groups = maybe_unserialize($wpdb->get_var($wpdb->prepare("SELECT snippet_group FROM $table_name WHERE ID = %d", $wpdb->insert_id)));
-
-                Edit::change_group_count($snippet_groups, 'increment');
-
                 return true;
             }
 
@@ -523,14 +550,19 @@ if (class_exists('PostSnippets')) {
         {
 
             $action = $this->current_action();
+            $snippet_ids = array();
 
-            if ($action && !empty($_REQUEST['snippets']) && is_array($_REQUEST['snippets'])) {
+            if (isset($_REQUEST['snippets']) && is_array($_REQUEST['snippets'])) {
+                $snippet_ids = array_values(array_unique(array_filter(array_map('absint', wp_unslash($_REQUEST['snippets'])))));
+            }
+
+            if ($action && !empty($snippet_ids)) {
 
                 check_admin_referer('pspro_all_snippets', 'pspro_all_snippets_nonce');
 
                 if ($action == 'enable') {
 
-                    if ($this->change_snippet_status($_REQUEST['snippets'], 1)) {      //$_REQUEST is taken here directly cuz it will be an array             
+                    if ($this->change_snippet_status($snippet_ids, 1)) {
                         printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__('Snippets Activated', 'post-snippets'));
                     } else {
                         printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
@@ -538,7 +570,7 @@ if (class_exists('PostSnippets')) {
 
                 } elseif ($action == 'disable') {
 
-                    if ($this->change_snippet_status($_REQUEST['snippets'], 0)) {
+                    if ($this->change_snippet_status($snippet_ids, 0)) {
                         printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__('Snippets Deactivated', 'post-snippets'));
                     } else {
                         printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
@@ -547,8 +579,8 @@ if (class_exists('PostSnippets')) {
                 } elseif ($action == 'delete') {
 
                     $has_error = false;
-                    foreach ($_REQUEST['snippets'] as $snippet_id) {
-                        if (!$this->delete_snippet(intval($snippet_id))) {
+                    foreach ($snippet_ids as $snippet_id) {
+                        if (!$this->delete_snippet($snippet_id)) {
                             $has_error = true;
                         }
                     }
@@ -575,74 +607,31 @@ if (class_exists('PostSnippets')) {
         {
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
 
-            if (isset($_REQUEST['status_filter_action'])) {
+            if ( null !== filter_input( INPUT_GET, 'status_filter_action', FILTER_UNSAFE_RAW ) ) {
 
                 check_admin_referer('pspro_all_snippets', 'pspro_all_snippets_nonce');
 
-                $group_filter = intval($_REQUEST['group'] ?? 0);
-                $status_filter = intval($_REQUEST['status'] ?? 0);
+                $status_filter = sanitize_text_field( (string) filter_input( INPUT_GET, 'status', FILTER_UNSAFE_RAW ) );
 
-                $wildB = '%\"';
-                $wildE = '\"%';
-                $find = $group_filter;
-                $like = $wildB . $wpdb->esc_like($find) . $wildE;
+                if ( '0' === $status_filter || '1' === $status_filter ) {
 
-                if ($group_filter > 0 && $status_filter >= 0) {      //if Both group and Status are selected
+                    return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE snippet_status = %d', $table_name, (int) $status_filter ), ARRAY_A );
 
-                    // return (sprintf( "SELECT * FROM $table_name WHERE snippet_group LIKE '%s' AND snippet_status = $status_filter", $like ) );
-                    return $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE snippet_group LIKE '%s' AND snippet_status = $status_filter", $like), ARRAY_A);
-
-                } elseif ($status_filter >= 0) {
-
-                    // return ( ( "SELECT * FROM $table_name WHERE snippet_status = $status_filter") );
-                    return $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE snippet_status = %d", $status_filter), ARRAY_A);
-
-                } elseif ($group_filter > 0) {
-                    // return (sprintf( "SELECT * FROM $table_name WHERE snippet_group LIKE '%s'", $like ) );
-                    return $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE snippet_group LIKE '%s'", $like), ARRAY_A);
                 } else {
-                    // return "SELECT * FROM $table_name";                
-                    return $wpdb->get_results($wpdb->prepare("SELECT * FROM %1s", $table_name), ARRAY_A);
+                    return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i', $table_name ), ARRAY_A );
                 }
             } else {
                 // return "SELECT * FROM $table_name";     //Get all Snippets
-                return $wpdb->get_results($wpdb->prepare("SELECT * FROM %1s", $table_name), ARRAY_A);     //Get all Snippets
+                return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i', $table_name ), ARRAY_A );
             }
         }
 
-
-
-        /**
-         * Process Bulk Download
-         * 
-         *
-         * @return NULL
-         */
-        private function process_bulk_download()
-        {
-
-            if (isset($_REQUEST['psp_download_selected']) && isset($_REQUEST['snippets']) && is_array($_REQUEST['snippets']) && !empty($_REQUEST['snippets'])) {
-
-                check_admin_referer('pspro_all_snippets', 'pspro_all_snippets_nonce');
-
-                $snippets_ids = $_REQUEST['snippets'];
-
-                $snippets_ids = implode(',', $snippets_ids);
-
-                $snippets_ids = "($snippets_ids)";
-
-                $ie = new ImportExport();
-
-                $download_succeed = $ie->exportSnippets($snippets_ids);
-
-                if ($download_succeed) {
-                    printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__('Snippets Downloaded', 'post-snippets'));
-                } else {
-                    printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
-                }
-            }
-        }
 
 
         /**
@@ -665,28 +654,32 @@ if (class_exists('PostSnippets')) {
         {
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
 
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
 
-            $all_snippets = $wpdb->get_results($wpdb->prepare("SELECT ID, snippet_title, snippet_vars FROM $table_name WHERE snippet_status = %d AND snippet_php != %d AND snippet_php != %d", 1, 2, 3), ARRAY_A);
+            $all_snippets = $wpdb->get_results( $wpdb->prepare( 'SELECT ID, snippet_title, snippet_vars FROM %i WHERE snippet_status = %d AND snippet_php != %d AND snippet_php != %d', $table_name, 1, 2, 3 ), ARRAY_A );
+
+            $snippet_list = array();
 
             if (!empty($all_snippets)) {
-
-                $snippet_list = array();
                 foreach ($all_snippets as $snippet) {
                     if (array_key_exists("ID", $snippet) && array_key_exists("snippet_title", $snippet)) {
-                        $snippet_list[$snippet["ID"]] =
+                        $snippet_list[(string) $snippet["ID"]] =
                             array(
                                 'snippet_title' => $snippet["snippet_title"],
                                 'snippet_vars' => Shortcode::filterVars($snippet["snippet_vars"])
                             );
                     }
                 }
-
-                return rest_ensure_response($snippet_list);
             }
 
-            return rest_ensure_response(array());
+            // Cast so JSON is {} when empty, not []. The block reads all_snippets.all_snippets.data.
+            return (object) $snippet_list;
 
         }
 
@@ -698,6 +691,11 @@ if (class_exists('PostSnippets')) {
             }
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
             $atts = array();
             $snippet = '';
@@ -705,7 +703,7 @@ if (class_exists('PostSnippets')) {
             //Backward Compatibility, getting Snippet ID From Name
             if (!isset($attributes["snippetID"]) && isset($attributes["snippet"])) {
 
-                $particular_snippets = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE snippet_title = %s AND snippet_status = 1", $attributes["snippet"]), ARRAY_A);
+                $particular_snippets = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE snippet_title = %s AND snippet_status = 1', $table_name, $attributes['snippet'] ), ARRAY_A );
 
                 if (!empty($particular_snippets)) {
 
@@ -729,7 +727,7 @@ if (class_exists('PostSnippets')) {
 
                 $snippet_id = intval($attributes["snippetID"]);
 
-                $snippet = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE ID = %d AND snippet_status = 1", $snippet_id), ARRAY_A);
+                $snippet = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE ID = %d AND snippet_status = 1', $table_name, $snippet_id ), ARRAY_A );
 
                 if (!empty($snippet)) {
                     $snippet = $snippet[0];
@@ -751,273 +749,6 @@ if (class_exists('PostSnippets')) {
 
             return Shortcode::evaluateSnippet($snippet, $atts);
 
-        }
-
-        public static function get_all_snippets_rest()
-        {
-
-            global $wpdb;
-
-            $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
-
-            $all_snippets = $wpdb->get_results($wpdb->prepare("SELECT * FROM %1s", $table_name), ARRAY_A);
-
-            if (!empty($all_snippets)) {
-
-                foreach ($all_snippets as $snippet) {
-
-                    $all_snippets_backward[] = array(
-
-                        'title' => $snippet['snippet_title'],
-                        'vars' => $snippet['snippet_vars'],
-                        'description' => $snippet['snippet_desc'],
-                        'shortcode' => $snippet['snippet_shortcode'],
-                        'php' => $snippet['snippet_php'],
-                        'wptexturize' => $snippet['snippet_wptexturize'],
-                        'rawhtml' => $snippet['snippet_rawhtml'] ?? 1,
-                        'snippet' => $snippet['snippet_content'],
-                        'ID' => $snippet['ID'],
-                        'status' => $snippet['snippet_status'],
-                        'group' => $snippet['snippet_group'],
-                        'date' => $snippet['snippet_date'],
-
-                    );
-
-                }
-
-                return rest_ensure_response($all_snippets_backward);
-
-            }
-
-            return rest_ensure_response(array('success' => false, 'message' => __('Snippet Not Found.', 'post-snippets')));
-
-        }
-
-
-        public static function get_particular_snippets_rest($snippet_title)
-        {
-
-            if (!empty($snippet_title)) {
-
-                global $wpdb;
-
-                $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
-
-                $wild = '%';
-                $find = $snippet_title;
-                $snippet_title_like = $wild . $wpdb->esc_like($find) . $wild;
-
-                $particular_snippets_all = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE snippet_title LIKE %s", $snippet_title_like), ARRAY_A);
-
-                foreach ($particular_snippets_all as $particular_snippets) {
-
-                    if (strcmp($particular_snippets['snippet_title'], $snippet_title) == 0 && !empty($particular_snippets)) {
-
-                        $particular_snippet['title'] = $particular_snippets['snippet_title'];
-                        $particular_snippet['vars'] = $particular_snippets['snippet_vars'];
-                        $particular_snippet['description'] = $particular_snippets['snippet_desc'];
-                        $particular_snippet['shortcode'] = $particular_snippets['snippet_shortcode'];
-                        $particular_snippet['php'] = $particular_snippets['snippet_php'];
-                        $particular_snippet['wptexturize'] = $particular_snippets['snippet_wptexturize'];
-                        $particular_snippet['rawhtml'] = $particular_snippets['snippet_rawhtml'] ?? 1;
-                        $particular_snippet['snippet'] = $particular_snippets['snippet_content'];
-                        $particular_snippet['ID'] = $particular_snippets['ID'];
-                        $particular_snippet['status'] = $particular_snippets['snippet_status'];
-                        $particular_snippet['group'] = $particular_snippets['snippet_group'];
-                        $particular_snippet['date'] = $particular_snippets['snippet_date'];
-
-                        return rest_ensure_response($particular_snippet);
-
-                    }
-                }
-
-                return rest_ensure_response(array('success' => false, 'message' => __('Snippet Not Found.', 'post-snippets')));
-            } else {
-
-                return rest_ensure_response(array('success' => false, 'message' => __('Snippet Title Required.', 'post-snippets')));
-
-            }
-
-        }
-
-
-
-        public static function delete_snippets_rest($snippet_titles)
-        {
-
-            if (!empty($snippet_titles)) {
-
-                global $wpdb;
-                $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
-
-                $snippet_titles = explode(",", $snippet_titles);
-
-                $snippet_deleted = false;
-
-                foreach ($snippet_titles as $snippet_title) {
-
-                    $wild = '%';
-                    $find = $snippet_title;
-                    $snippet_title_like = $wild . $wpdb->esc_like($find) . $wild;
-
-                    $particular_snippets = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE snippet_title LIKE %s", $snippet_title_like), ARRAY_A);
-
-                    foreach ($particular_snippets as $particular_snippet) {
-
-                        if (strcmp($particular_snippet['snippet_title'], $snippet_title) == 0 && !empty($particular_snippet)) {
-
-                            $snippet_groups = maybe_unserialize($particular_snippet['snippet_group']);
-
-                            $snippet_deleted = $wpdb->delete($table_name, array('ID' => $particular_snippet['ID']), array('%d'));
-
-                            if ($snippet_deleted) {
-
-                                if (!empty($snippet_groups)) {  /**It should have atleast one group, the default group, but just in case */
-
-                                    Edit::change_group_count($snippet_groups, 'decrement');
-
-                                }
-                            }
-                        }
-                    }
-
-                }
-
-                if ($snippet_deleted) {
-                    return rest_ensure_response(array('success' => true, 'message' => __('Snippet Successfully Deleted.', 'post-snippets')));
-                } else {
-                    return rest_ensure_response(array('success' => false, 'message' => __('Snippet Not Found.', 'post-snippets')));
-                }
-            } else {
-                return rest_ensure_response(array('success' => false, 'message' => __('Snippet Title Required', 'post-snippets')));
-            }
-
-        }
-
-
-        public static function create_snippet_rest($request)
-        {
-
-            global $wpdb;
-            $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
-
-
-            $upgrouped_id = $wpdb->get_var($wpdb->prepare("SELECT ID FROM " . $wpdb->prefix . \PostSnippets::GROUP_TABLE_NAME . " WHERE group_slug = %s", __('ungrouped', 'post-snippets')));
-            $group_list = array($upgrouped_id);
-
-
-            $snippet_title = $request['title'];
-            $pattern = '/[\s]/i';   /**remove any WhiteSpaces */
-            $replacement = '';
-            $snippet_title = preg_replace($pattern, $replacement, $snippet_title);
-            $snippet_title = sanitize_text_field($snippet_title);
-
-            $current_snippets_titles = $wpdb->get_results($wpdb->prepare("SELECT snippet_title from %1s", $table_name), ARRAY_A);
-            $current_snippets_titles = array_column($current_snippets_titles, "snippet_title");
-            if (in_array($snippet_title, $current_snippets_titles)) {
-                //duplicate according to settings
-                return rest_ensure_response(array('success' => false, 'message' => __('Duplicate Titles are currently not allowed.', 'post-snippets')));
-
-                $snippet_added = true;
-            }
-
-            $snippet_added = $wpdb->insert(
-                $table_name,
-                array(
-                    'snippet_group' => maybe_serialize($group_list),
-                    'snippet_title' => $snippet_title,
-                    'snippet_content' => addslashes($request['snippet_code']),
-                    'snippet_date' => current_time('mysql'),
-                    'snippet_vars' => $request['vars'],    /**already filtered in rest parameters */
-                    'snippet_desc' => sanitize_textarea_field($request['description']),
-                    'snippet_status' => 1,
-                    'snippet_shortcode' => $request['shortcode'],
-                    'snippet_php' => $request['php'],
-                    'snippet_wptexturize' => $request['wptexturize'],
-                    'snippet_rawhtml' => $request['rawhtml'] ?? 1,
-                )
-            );
-
-            if ($snippet_added) {
-
-                return rest_ensure_response(array('success' => true, 'message' => __('Snippet Successfully Added.', 'post-snippets')));
-
-            } else {
-                return rest_ensure_response(array('success' => false, 'message' => __('Could not Add Snippet.', 'post-snippets')));
-            }
-
-
-
-        }
-
-
-        public static function update_snippet_rest($request)
-        {
-
-            global $wpdb;
-            $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
-
-            $wild = '%';
-            $find = $request['title'];
-            $snippet_title_like = $wild . $wpdb->esc_like($find) . $wild;
-
-            $particular_snippets = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE snippet_title LIKE %s", $snippet_title_like), ARRAY_A);
-
-            if (empty($particular_snippets)) {
-                return rest_ensure_response(array('success' => false, 'message' => __('Snippet Not Found.', 'post-snippets')));
-            }
-
-            foreach ($particular_snippets as $particular_snippet) {
-
-                if (strcmp($particular_snippet['snippet_title'], $request['title']) == 0 && !empty($particular_snippet)) {
-                    $snippet_found = $particular_snippet;
-                } else {
-                    return rest_ensure_response(array('success' => false, 'message' => __('Snippet Not Found.', 'post-snippets')));
-                }
-
-            }
-
-            $snippet_updated = $wpdb->update(
-                $table_name,
-                array(
-                    // 'snippet_group'         => maybe_serialize( $group_list ),
-                    // 'snippet_title'         => $snippet_title,
-                    // 'snippet_status'        => $request['snippet_status']      ?? 0,     //Disable by default
-                    'snippet_content' => addslashes($request['snippet_code']),
-                    'snippet_date' => current_time('mysql'),
-                    'snippet_vars' => $request['vars'],
-                    'snippet_desc' => sanitize_textarea_field($request['description']),
-                    'snippet_shortcode' => $request['shortcode'] ?? 0,
-                    'snippet_php' => $request['php'] ?? 0,
-                    'snippet_wptexturize' => $request['wptexturize'] ?? 0,
-                    'snippet_rawhtml' => $request['rawhtml'] ?? 1,
-                ),
-                array(                      /**Where Coulum = ? */
-                    'ID' => $snippet_found['ID'],
-                ),
-                array(                      /**Data Format, %d or %s */
-                    /*'%s', '%s', '%d',*/ '%s',
-                    '%s',
-                    '%s',
-                    '%s',
-                    '%d',
-                    '%d',
-                    '%d',
-                    '%d'
-                ),
-                array(                      /**Where Format, %d or %s */
-                    '%d'
-                )
-            );
-
-
-            if ($snippet_updated) {
-
-                return rest_ensure_response(array('success' => true, 'message' => __('Snippet Successfully Updated.', 'post-snippets')));
-
-            } else {
-                return rest_ensure_response(array('success' => false, 'message' => __('Could not Update Snippet.', 'post-snippets')));
-            }
         }
 
         public static function get_snippet_php($php)
@@ -1044,63 +775,21 @@ if (class_exists('PostSnippets')) {
                 return;
             }
 
-            $script_pattern = "/\<script[\w\s]*\>/i";
-            $style_pattern = "/\<style[\w\s]*\>/i";
-
             foreach ($snippets as $snippet) {
 
                 if ($snippet['snippet_php'] == 2 && !empty($snippet['snippet_content'])) {
-                    $snippet_content = stripslashes($snippet['snippet_content']);
-
-                    $tag_exists = preg_match($script_pattern, $snippet_content);
-
-                    if (!$tag_exists) {
-
-                        ?>
-
-                        <script><?php echo $snippet_content; ?></script>
-
-                        <?php
-                    } else {
-                        // If script tag already exists, sanitize the entire content
-                        echo wp_kses($snippet_content, array(
-                            'script' => array(
-                                'type' => array(),
-                                'src' => array(),
-                                'async' => array(),
-                                'defer' => array(),
-                            ),
-                        ));
-                    }
+                    $js = preg_replace( '#</?script[^>]*>#i', '', stripslashes( $snippet['snippet_content'] ) );
+                    $js = str_ireplace( '</script', '', $js );
+                    wp_print_inline_script_tag( $js );
                 } elseif ($snippet['snippet_php'] == 3 && !empty($snippet['snippet_content'])) {
-                    $snippet_content = stripslashes($snippet['snippet_content']);
-                    // Sanitize CSS content to prevent XSS
-                    $snippet_content = wp_kses($snippet_content, array(
-                        'style' => array(
-                            'type' => array(),
-                            'media' => array(),
-                        ),
-                    ));
-                    $tag_exists = preg_match($style_pattern, $snippet_content);
-
-                    if (!$tag_exists) {
-
-                        ?>
-
-                        <style>
-                            <?php echo $snippet_content; ?>
-                        </style>
-
-                        <?php
-                    } else {
-                        // If style tag already exists, output sanitized content
-                        echo wp_kses($snippet_content, array(
-                            'style' => array(
-                                'type' => array(),
-                                'media' => array(),
-                            ),
-                        ));
-                    }
+                    $css = wp_strip_all_tags( stripslashes( $snippet['snippet_content'] ) );
+                    $css = str_ireplace( '</style', '', $css );
+                    echo wp_kses(
+                        '<style>' . $css . '</style>',
+                        array(
+                            'style' => array(),
+                        )
+                    );
                 }
 
             }
@@ -1111,11 +800,17 @@ if (class_exists('PostSnippets')) {
         public static function run_admin_js_css()
         {
 
-            if (wp_doing_ajax() || isset($_REQUEST['_fs_blog_admin'])) {
+            $freemius_admin = sanitize_text_field( (string) filter_input( INPUT_GET, '_fs_blog_admin', FILTER_UNSAFE_RAW ) );
+            if ( wp_doing_ajax() || '' !== $freemius_admin ) {
                 return true;
             }
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
 
             if (is_admin()) {
@@ -1124,7 +819,7 @@ if (class_exists('PostSnippets')) {
                 $find = 'admin';
                 $snippet_var_like = $wild . $wpdb->esc_like($find) . $wild;
 
-                $snippets = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE (snippet_php = %d OR snippet_php = %d) AND snippet_vars LIKE %s AND snippet_status = 1", 2, 3, $snippet_var_like), ARRAY_A);
+                $snippets = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE (snippet_php = %d OR snippet_php = %d) AND snippet_vars LIKE %s AND snippet_status = 1', $table_name, 2, 3, $snippet_var_like ), ARRAY_A );
 
             }
 
@@ -1141,6 +836,11 @@ if (class_exists('PostSnippets')) {
         {
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
 
             $wild = '%';
@@ -1149,7 +849,7 @@ if (class_exists('PostSnippets')) {
             $location_not_like = 'footer';
             $snippet_var_not_like = $wild . $wpdb->esc_like($location_not_like) . $wild;
 
-            $snippets = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE (snippet_php = %d) AND snippet_status = 1 AND snippet_vars LIKE %s AND snippet_vars NOT LIKE %s", 2, $snippet_var_like, $snippet_var_not_like), ARRAY_A);
+            $snippets = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE (snippet_php = %d) AND snippet_status = 1 AND snippet_vars LIKE %s AND snippet_vars NOT LIKE %s', $table_name, 2, $snippet_var_like, $snippet_var_not_like ), ARRAY_A );
 
             $updated_snippets = self::filter_snippets_for_page($snippets, $location_not_like);
 
@@ -1167,6 +867,11 @@ if (class_exists('PostSnippets')) {
         {
 
             global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
             $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
 
             $wild = '%';
@@ -1175,7 +880,7 @@ if (class_exists('PostSnippets')) {
             $location_not_like = 'header';
             $snippet_var_not_like = $wild . $wpdb->esc_like($location_not_like) . $wild;
 
-            $snippets = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE (snippet_php = %d OR snippet_php = %d) AND snippet_status = 1 AND snippet_vars LIKE %s AND snippet_vars NOT LIKE %s", 2, 3, $snippet_var_like, $snippet_var_not_like), ARRAY_A);
+            $snippets = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE (snippet_php = %d OR snippet_php = %d) AND snippet_status = 1 AND snippet_vars LIKE %s AND snippet_vars NOT LIKE %s', $table_name, 2, 3, $snippet_var_like, $snippet_var_not_like ), ARRAY_A );
 
             $updated_snippets = self::filter_snippets_for_page($snippets, $location_not_like);
 

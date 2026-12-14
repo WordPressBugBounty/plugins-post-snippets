@@ -1,5 +1,5 @@
 # Translation Template for Post Snippets.
-# Copyright (C) 2009 Johan Steen
+# Copyright (C) Postsnippets
 # This file is distributed under the same license as the PACKAGE package.
 #
 msgid ""
@@ -93,7 +93,7 @@ msgid "Post Snippets"
 msgstr "Post Snippets"
 
 #. Plugin URI of an extension
-msgid "http://coding.cglounge.com/wordpress-plugins/post-snippets/"
+msgid "https://www.postsnippets.com/"
 msgstr "https://www.postsnippets.com/"
 
 #. Description of an extension
@@ -101,9 +101,9 @@ msgid "Stores snippets of HTML code or reoccurring text that you often use in yo
 msgstr "Yazılarınızda sıklıkla kullandığınız HTML kodu veya metinlerdeki snippetlerı kaydeder. Tanımladığınız değişkenleri kullanarak snippet bölümlerini de değiştirebilirsiniz. Tüm snippetlara yazı editöründe yer alan TinyMCE, Quicktags veya Shortcodes düğmeleri aracılığıyla ulaşabilirsiniz."
 
 #. Author of an extension
-msgid "Johan Steen"
-msgstr "GreenTreeLabs"
+msgid "Postsnippets"
+msgstr "Postsnippets"
 
 #. Author URI of an extension
-msgid "http://coding.cglounge.com/"
+msgid "https://www.postsnippets.com/"
 msgstr "https://www.postsnippets.com/"

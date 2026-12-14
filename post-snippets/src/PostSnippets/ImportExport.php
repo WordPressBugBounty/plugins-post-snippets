@@ -11,195 +11,167 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  */
 class ImportExport
 {
-    protected static $FILE_ZIP;
-    const FILE_CFG = 'post-snippets-export.cfg';
-
-    private $downloadUrl;
+    protected static $FILE_JSON;
+    const MAX_IMPORT_BYTES = 52428800;
 
     /**
-     * Export Snippets.
+     * Send an export download before the admin page renders.
      *
-     * Check if an export file shall be created, or if a download url should be
-     * pushed to the footer. Also checks for old export files laying around and
-     * deletes them (for security).
+     * The JSON file is sent as the HTTP response and is not saved on the server.
      *
+     * @return void
+     */
+    public static function maybe_send_export()
+    {
+        if (! self::user_can_export()) {
+            return;
+        }
+
+        self::delete_legacy_export_files();
+
+        $exporter = new self();
+
+        if ( null !== filter_input( INPUT_POST, 'postsnippets_export', FILTER_UNSAFE_RAW ) ) {
+            check_admin_referer('postsnippets_export', 'postsnippets_export_nonce');
+            $exporter->send_export(null);
+        }
+
+        $selected_ids = filter_input( INPUT_GET, 'snippets', FILTER_DEFAULT, FILTER_REQUIRE_ARRAY );
+        if (
+            null !== filter_input( INPUT_GET, 'psp_download_selected', FILTER_UNSAFE_RAW )
+            && is_array( $selected_ids )
+        ) {
+            check_admin_referer('pspro_all_snippets', 'pspro_all_snippets_nonce');
+            $exporter->send_export( self::normalize_ids( $selected_ids ) );
+        }
+
+        if (
+            null !== filter_input( INPUT_POST, 'download', FILTER_UNSAFE_RAW )
+            && null !== filter_input( INPUT_POST, 'snippet', FILTER_UNSAFE_RAW )
+        ) {
+            $page = \PostSnippets::current_page_slug();
+            $edit_pages = array(
+                'post-snippets-edit',
+                'post-snippets-edit-css',
+                'post-snippets-edit-js',
+            );
+            if (in_array($page, $edit_pages, true)) {
+                check_admin_referer('pspro_edit_snippet', 'pspro_edit_snippet_nonce');
+                $exporter->send_export( array( absint( filter_input( INPUT_POST, 'snippet', FILTER_SANITIZE_NUMBER_INT ) ) ) );
+            }
+        }
+    }
+
+    /**
+     * Export the given snippet IDs, or every snippet when $snippets_ids is empty.
+     *
+     * @param array|string $snippets_ids Snippet IDs, or a legacy "(1,2)" list.
      * @return void
      */
     public function exportSnippets($snippets_ids)
     {
-        self::set_export_name();
-
-        $url = $this->createExportFile($snippets_ids);
-        if ($url) {
-
-            $this->downloadUrl = $url;
-
-            add_action(
-                'admin_footer',
-                array(&$this, 'psnippetsFooter'),
-                10000
-            );
-
-            return true;
-        } else {
-            return false;
+        if (is_string($snippets_ids)) {
+            preg_match_all('/\d+/', $snippets_ids, $matches);
+            $snippets_ids = $matches[0];
         }
 
+        $this->send_export(self::normalize_ids($snippets_ids));
     }
 
     /**
-     * Export All Snippets.
-     *
-     * Check if an export file shall be created, or if a download url should be
-     * pushed to the footer. Also checks for old export files laying around and
-     * deletes them (for security).
+     * Export every snippet when the tools form is submitted.
      *
      * @return void
      */
     public function exportAllSnippets()
     {
-        self::set_export_name();
-        if (isset($_POST['postsnippets_export'])) {
-            check_admin_referer('postsnippets_export', 'postsnippets_export_nonce');
-            $url = $this->createExportFile();
-            if ($url) {
-                $this->downloadUrl = $url;
-                add_action(
-                    'admin_footer',
-                    array(&$this, 'psnippetsFooter'),
-                    10000
-                );
-            } else {
-                echo __('Error: ', 'post-snippets') . $url;
-            }
-        } else {
-            // Check if there is any old export files to delete
-            $dir = wp_upload_dir();
-            $upload_dir = $dir['basedir'] . '/';
-            chdir($upload_dir);
-            if (file_exists('./' . self::$FILE_ZIP)) {
-                unlink('./' . self::$FILE_ZIP);
-            }
+        if (! isset($_POST['postsnippets_export'])) {
+            return;
         }
+
+        check_admin_referer('postsnippets_export', 'postsnippets_export_nonce');
+        $this->send_export(null);
     }
 
     /**
-     * Handles uploading of post snippets archive and import the snippets.
+     * Handles uploading of a JSON export and imports the snippets.
      *
-     * @uses   wp_handle_upload() in wp-admin/includes/file.php
+     * The uploaded file is read from PHP's temporary file and is not stored.
+     *
      * @return string HTML to handle the import
      */
     public function importSnippets()
     {
         $import =
             '<br/><br/><strong>' .
-            __('Import', 'post-snippets') .
+            esc_html__('Import', 'post-snippets') .
             '</strong><br/>';
         if (
             !isset($_FILES['postsnippets_import_file'])
             || empty($_FILES['postsnippets_import_file'])
         ) {
             $import .=
-                '<p>' . __('Import snippets from a post-snippets-export.zip file. Imported sinppets will get added at the bottom.', 'post-snippets') .
+                '<p>' . esc_html__('Import snippets from a post-snippets-export.json file. Imported snippets will get added at the bottom.', 'post-snippets') .
                 '</p>';
             $import .=
-                '<p>' . __('Please make sure no snippets have duplicate titles.', 'post-snippets') .
+                '<p>' . esc_html__('Please make sure no snippets have duplicate titles.', 'post-snippets') .
                 '</p>';
             $import .= '<form method="post" enctype="multipart/form-data">';
             $import .= wp_nonce_field('postsnippets_import', 'postsnippets_import_nonce', true, false);
-            $import .= '<input type="file" name="postsnippets_import_file"/>';
-            $import .= '<input type="hidden" name="action" value="wp_handle_upload"/>';
+            $import .= '<input type="file" name="postsnippets_import_file" accept=".json,application/json"/>';
             $import .=
                 '<input type="submit" class="button" value="' .
-                __('Import Snippets', 'post-snippets') . '"/>';
+                esc_attr__('Import Snippets', 'post-snippets') . '"/>';
             $import .= '</form>';
         } else {
 
             check_admin_referer('postsnippets_import', 'postsnippets_import_nonce');
 
-            if (file_exists('./' . self::FILE_CFG)) {    /**Overwriting Existing File */
-                unlink('./' . self::FILE_CFG);
+            if (! self::user_can_export()) {
+                $import .=
+                    '<p><strong>' .
+                    esc_html__('Snippets could not be imported:', 'post-snippets') .
+                    ' ' .
+                    esc_html__('Upload failed.', 'post-snippets') .
+                    '</strong></p>';
+                return $import;
             }
 
-            $file = wp_handle_upload($_FILES['postsnippets_import_file']);
+            $upload = self::uploaded_import_file();
+            $snippets = self::read_uploaded_export( $upload );
 
-            if (isset($file['file']) && !is_wp_error($file)) {
-                require_once(ABSPATH . 'wp-admin/includes/class-pclzip.php');
-                $zip = new \PclZip($file['file']);
-                $dir = wp_upload_dir();
-                $upload_dir = $dir['basedir'] . '/';
-                chdir($upload_dir);
+            if (is_wp_error($snippets)) {
+                $import .=
+                    '<p><strong>' .
+                    esc_html__('Snippets could not be imported:', 'post-snippets') .
+                    ' ' .
+                    esc_html($snippets->get_error_message()) .
+                    '</strong></p>';
+            } elseif (is_string($snippets) && $snippets !== '') {
 
-                if ($zip->listContent() == 0) {
-                    $import .=
-                        '<p><strong>' .
-                        __('Unsupported File Type:', 'post-snippets') .
-                        ' ' .
-                        __('Unzipping failed.', 'post-snippets') .
-                        '</strong></p>';
-                    return $import;
-                }
+                $snippets = apply_filters(
+                    'post_snippets_import',
+                    $snippets
+                );
 
-                $unzipped = $zip->extract();
+                $imported_snippets = self::decode_import($snippets);
 
-                if (
-                    $unzipped[0]['stored_filename'] == self::FILE_CFG
-                    && $unzipped[0]['status'] == 'ok'
-                    || $unzipped[0]['status'] == 'newer_exist'
-                ) {
-                    // Delete the uploaded archive
-                    unlink($file['file']);
+                if (!empty($imported_snippets) && is_array($imported_snippets)) {
 
-                    $snippets = file_get_contents(
-                        $upload_dir . self::FILE_CFG
-                    );
-
-                    if ($snippets) {
-
-                        $snippets = apply_filters(
-                            'post_snippets_import',
-                            $snippets
-                        );
-
-                        $imported_snippets = maybe_unserialize($snippets);
-
-                        if (!empty($imported_snippets)) {
-
-                            $import .= $this->importAllSnippets($imported_snippets);
-                        } else {
-                            $import .=
-                                '<p><strong>' .
-                                __('Empty Snippets.', 'post-snippets') .
-                                '</strong></p>';
-                        }
-                    }
-
-                    // Delete the snippet file
-                    unlink('./' . self::FILE_CFG);
-
+                    $import .= $this->importAllSnippets($imported_snippets);
                 } else {
                     $import .=
                         '<p><strong>' .
-                        __('Snippets could not be imported:', 'post-snippets') .
-                        ' ' .
-                        __('Unzipping failed.', 'post-snippets') .
+                        esc_html__('Empty Snippets.', 'post-snippets') .
                         '</strong></p>';
                 }
             } else {
-                if ($file['error'] || is_wp_error($file)) {
-                    $import .=
-                        '<p><strong>' .
-                        __('Snippets could not be imported:', 'post-snippets') .
-                        ' ' .
-                        $file['error'] . '</strong></p>';
-                } else {
-                    $import .=
-                        '<p><strong>' .
-                        __('Snippets could not be imported:', 'post-snippets') .
-                        ' ' .
-                        __('Upload failed.', 'post-snippets') .
-                        '</strong></p>';
-                }
+                $import .=
+                    '<p><strong>' .
+                    esc_html__('Snippets could not be imported:', 'post-snippets') .
+                    ' ' .
+                    esc_html__('Upload failed.', 'post-snippets') .
+                    '</strong></p>';
             }
         }
         return $import;
@@ -210,13 +182,17 @@ class ImportExport
     {
 
         global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
         $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
-        $group_table_name = $wpdb->prefix . \PostSnippets::GROUP_TABLE_NAME;
         $snippet_added = false;
 
-        if (empty(array_column($imported_snippets, 'ID'))) {  /**Old Exported Files, Backward Compatibility */
+        if (self::is_legacy_import($imported_snippets)) {  /**Old Exported Files, Backward Compatibility */
 
-            $current_snippets_titles = $wpdb->get_results($wpdb->prepare("SELECT snippet_title from %1s", $table_name), ARRAY_A);
+            $current_snippets_titles = $wpdb->get_results( $wpdb->prepare( 'SELECT snippet_title FROM %i', $table_name ), ARRAY_A );
             $current_snippets_titles = array_column($current_snippets_titles, "snippet_title");
 
             if (!empty($current_snippets_titles)) {     /**If there are any Existing Snippets */
@@ -243,26 +219,20 @@ class ImportExport
             if ($snippet_added) {
                 return
                     '<p><strong>' .
-                    __('Snippets Added Successfully.', 'post-snippets') .
+                    esc_html__('Snippets Added Successfully.', 'post-snippets') .
                     '</strong></p>';
             } else {
                 return
                     '<p><strong>' .
-                    __('Snippets Not Added.', 'post-snippets') .
+                    esc_html__('Snippets Not Added.', 'post-snippets') .
                     '</strong></p>';
             }
 
         }
 
-        $current_snippets_titles = $wpdb->get_results($wpdb->prepare("SELECT snippet_title from %1s", $table_name), ARRAY_A);
+        $current_snippets_titles = $wpdb->get_results( $wpdb->prepare( 'SELECT snippet_title FROM %i', $table_name ), ARRAY_A );
         $imported_snippets_titles = array_column($imported_snippets, 'snippet_title');
         $current_snippets_titles = array_column($current_snippets_titles, "snippet_title");
-
-        $group_details = $imported_snippets['group_details'] ?? array();
-
-        if (!empty($group_details)) {
-            unset($imported_snippets['group_details']);
-        }
 
         if (!empty($current_snippets_titles)) {     /**If there are any Existing Snippets */
 
@@ -270,11 +240,9 @@ class ImportExport
 
                 if (in_array($imported_snippet['snippet_title'], $current_snippets_titles)) {
                     //duplicate according to settings
-                    $imported_snippet = $this->updateGroupDetails($imported_snippet, $group_details);
                     $snippet_added = $this->duplicateSnippet($imported_snippet);
                 } else {   /**No Duplicate */
 
-                    $imported_snippet = $this->updateGroupDetails($imported_snippet, $group_details);
                     $snippet_added = Edit::addImportedSnippet($imported_snippet);
 
                 }
@@ -283,7 +251,6 @@ class ImportExport
 
             foreach ($imported_snippets as $imported_snippet) {
 
-                $imported_snippet = $this->updateGroupDetails($imported_snippet, $group_details);
                 $snippet_added = Edit::addImportedSnippet($imported_snippet);
 
             }
@@ -293,13 +260,13 @@ class ImportExport
 
             return
                 '<p><strong>' .
-                __('Snippets Added Successfully.', 'post-snippets') .
+                esc_html__('Snippets Added Successfully.', 'post-snippets') .
                 '</strong></p>';
 
         } else {
             return
                 '<p><strong>' .
-                __('Snippets Not Added.', 'post-snippets') .
+                esc_html__('Snippets Not Added.', 'post-snippets') .
                 '</strong></p>';
 
         }
@@ -316,10 +283,10 @@ class ImportExport
 
         if ($duplicate_option['duplicate_option'] == 'allow_duplicate') {
 
-            if (isset($imported_snippet['ID'])) {   /**Revamped Version */
+            if (isset($imported_snippet['snippet_title'])) {
                 $imported_snippet['snippet_title'] = Edit::number_duplicate_snippet_title($imported_snippet['snippet_title']);
                 return Edit::addImportedSnippet($imported_snippet);
-            } else {   /**Old Version, without ID */
+            } else {   /**Old Version, title key */
                 $imported_snippet["title"] = Edit::number_duplicate_snippet_title($imported_snippet["title"]);
                 DBTable::update_db_table_previous(array($imported_snippet), true);
                 return true;
@@ -344,15 +311,19 @@ class ImportExport
     {
 
         global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
         $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
-        $table_name_group = $wpdb->prefix . \PostSnippets::GROUP_TABLE_NAME;
 
 
         // $wild = '%';
-        $find = isset($imported_snippet['ID']) ? $imported_snippet['snippet_title'] : $imported_snippet['title'];
+        $find = $imported_snippet['snippet_title'] ?? $imported_snippet['title'];
         // $snippet_title_like = $wild . $wpdb->esc_like( $find ) . $wild;
 
-        $particular_snippets = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE snippet_title = %s", $find), ARRAY_A);
+        $particular_snippets = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE snippet_title = %s', $table_name, $find ), ARRAY_A );
 
         foreach ($particular_snippets as $particular_snippet) { /**DB query may return multiple snippets of same case-insensitive name */
 
@@ -365,39 +336,16 @@ class ImportExport
 
         }
 
-        if (isset($imported_snippet['snippet_group'])) {
-
-            /**
-             * change group ids, if they are different 
-             * from imported
-             */
-
-            $current_snippet_group_ids = $snippet_found['snippet_group'];
-
-            $snippet_group = $imported_snippet['snippet_group'];
-
-            $group_ids_to_increase_count = array_diff(maybe_unserialize($imported_snippet['snippet_group']), maybe_unserialize($current_snippet_group_ids));
-
-            $group_ids_to_decrease_count = array_diff(maybe_unserialize($current_snippet_group_ids), maybe_unserialize($imported_snippet['snippet_group']));
-
-        }
-
-        if (!empty($snippet_group) && !is_serialized($snippet_group)) {
-
-            $snippet_group = maybe_serialize($snippet_group);
-
-        }
-
         $snippet_php = PSallSnippets::get_snippet_php($imported_snippet['snippet_php'] ?? $imported_snippet['php']);
 
         // Sanitize snippet content before updating
         $content_to_update = $imported_snippet['snippet_content'] ?? addslashes($imported_snippet['snippet'] ?? '');
         $sanitized_content = Edit::sanitize_snippet_content($content_to_update, $snippet_php);
 
-        $snippet_updated = $wpdb->update(
+        $snippet_updated = wp_cache_flush_group( 'post_snippets' );
+        $wpdb->update(
             $table_name,
             array(
-                'snippet_group' => $imported_snippet['snippet_group'] ?? $snippet_found['snippet_group'],
                 // 'snippet_title'         => $snippet_title,
                 'snippet_content' => $sanitized_content,
                 'snippet_date' => current_time('mysql'),
@@ -413,12 +361,11 @@ class ImportExport
                 'ID' => $snippet_found['ID'],
             ),
             array(                      /**Data Format, %d or %s */
-                '%s', /*'%s',*/
+                '%s',
                 '%s',
                 '%s',
                 '%s',
                 '%d',
-                '%s',
                 '%d',
                 '%d',
                 '%d',
@@ -430,150 +377,394 @@ class ImportExport
         );
 
         if ($snippet_updated) {
-
-            if (isset($group_ids_to_increase_count) && !empty($group_ids_to_increase_count)) {
-
-                Edit::change_group_count($group_ids_to_increase_count, 'increment');
-            }
-
-            if (isset($group_ids_to_decrease_count) && !empty($group_ids_to_decrease_count)) {
-
-                Edit::change_group_count($group_ids_to_decrease_count, 'decrement');
-            }
-
             return true;
         }
 
     }
 
-    public function updateGroupDetails($imported_snippet, $group_details)
+    /**
+     * Build the JSON export and send it as a download.
+     *
+     * Pass null to export every snippet. An array limits the export to those IDs.
+     *
+     * @param array|null $ids Snippet IDs, or null for all snippets.
+     * @return void
+     */
+    private function send_export($ids)
     {
-
-        global $wpdb;
-        $group_table_name = $wpdb->prefix . \PostSnippets::GROUP_TABLE_NAME;
-
-        $group_ids = maybe_unserialize($imported_snippet['snippet_group']);
-
-        $all_group_ids = array_column($group_details, 'ID');
-
-        foreach ($group_ids as $key => $group_id) {     /**Getting groups who has same group ID as in exported snippet_groups */
-
-            $group_details[$key] = $group_details[array_search($group_id, $all_group_ids, true)];
-
+        $json = $this->build_export_json($ids);
+        if (! is_string($json) || $json === '') {
+            wp_die(esc_html__('There has been an Error', 'post-snippets'));
         }
 
-
-        foreach ($group_details as $group) {    /**getting group IDs from group DB by slug, if exists, else creating new group */
-
-            $group_id = $wpdb->get_var($wpdb->prepare("SELECT ID FROM $group_table_name WHERE group_slug = %s", $group['group_slug']));
-
-            if ($group_id == NULL) {
-
-                $group_added_status = $wpdb->insert(
-                    $group_table_name,
-                    array(
-                        'group_name' => $group['group_name'],
-                        'group_slug' => $group['group_slug'],
-                        'group_desc' => $group['group_desc'],
-                        'group_count' => 0
-                    )
-                );
-
-                $imported_snippet = $this->changeGroupId($imported_snippet, $group['ID'], $wpdb->insert_id);
-            } else {
-
-                $imported_snippet = $this->changeGroupId($imported_snippet, $group['ID'], $group_id);
-
-            }
-        }
-
-        return $imported_snippet;
-    }
-
-    private function changeGroupId($imported_snippet, $old_id, $new_id)
-    {
-
-        $imported_snippet_groups = maybe_unserialize($imported_snippet['snippet_group']);
-
-        if (in_array($old_id, $imported_snippet_groups, true) && ($old_id != $new_id)) {
-
-            $imported_snippet_groups[array_search($old_id, $imported_snippet_groups, true)] = strval($new_id);
-
-            $imported_snippet['snippet_group'] = maybe_serialize($imported_snippet_groups);
-
-        }
-
-        return $imported_snippet;
+        self::set_export_name();
+        $this->deliver_download($json, self::$FILE_JSON);
     }
 
     /**
-     * Create a zipped filed containing all Post Snippets, for export.
+     * Snippet export as a JSON string. Nothing is written to disk.
      *
-     * @return string URL to the exported snippets
+     * @param array|null $ids Snippet IDs, or null for all snippets.
+     * @return string
      */
-    private function createExportFile($snippets_ids = '')
+    private function build_export_json($ids)
     {
-        $dir = wp_upload_dir();
-        $upload_dir = $dir['basedir'] . '/';
-        $upload_url = $dir['baseurl'] . '/';
-
         global $wpdb;
+            $post_snippets_cache_generation = wp_cache_get( 'post_snippets_generation', 'post_snippets' );
+            if ( false === $post_snippets_cache_generation ) {
+                $post_snippets_cache_generation = '1';
+                wp_cache_set( 'post_snippets_generation', $post_snippets_cache_generation, 'post_snippets' );
+            }
 
         $table_name = $wpdb->prefix . \PostSnippets::TABLE_NAME;
 
-        if (empty($snippets_ids)) {
-
-            $snippets = $wpdb->get_results($wpdb->prepare("SELECT * from %1s", $table_name), ARRAY_A);
-
+        if (null === $ids) {
+            $snippets = $wpdb->get_results( $wpdb->prepare( 'SELECT snippet_title, snippet_content, snippet_date, snippet_vars, snippet_desc, snippet_status, snippet_shortcode, snippet_php, snippet_wptexturize, snippet_rawhtml FROM %i', $table_name ), ARRAY_A );
         } else {
-
-            $snippets = $wpdb->get_results($wpdb->prepare("SELECT * from $table_name WHERE ID IN %1s", $snippets_ids), ARRAY_A);
+            $ids = self::normalize_ids($ids);
+            if (empty($ids)) {
+                return '';
+            }
+            $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT ID, snippet_title, snippet_content, snippet_date, snippet_vars, snippet_desc, snippet_status, snippet_shortcode, snippet_php, snippet_wptexturize, snippet_rawhtml FROM %i', $table_name ), ARRAY_A );
+            $wanted = array_fill_keys( $ids, true );
+            $snippets = array();
+            foreach ( (array) $rows as $row ) {
+                if ( is_array( $row ) && isset( $wanted[ (int) $row['ID'] ] ) ) {
+                    unset( $row['ID'] );
+                    $snippets[] = $row;
+                }
+            }
         }
 
-        $snippets = $this->addGroupDetails($snippets);
-
-        $snippets = maybe_serialize($snippets);
-
-        $snippets = apply_filters('post_snippets_export', $snippets);
-
-
-        // Open a file stream and write the serialized options to it.
-        if (!$handle = fopen($upload_dir . './' . self::FILE_CFG, 'w')) {
-            die();
-        }
-        if (!fwrite($handle, $snippets)) {
-            die();
-        }
-        fclose($handle);
-
-        // Create a zip archive
-        require_once(ABSPATH . 'wp-admin/includes/class-pclzip.php');
-        chdir($upload_dir);
-        $zip = new \PclZip('./' . self::$FILE_ZIP);
-        $zipped = $zip->create('./' . self::FILE_CFG);
-
-        // Delete the snippet file
-        unlink('./' . self::FILE_CFG);
-
-        if (!$zipped) {
-            return false;
+        if (! is_array($snippets)) {
+            $snippets = array();
         }
 
-        return $upload_url . './' . self::$FILE_ZIP;
+        $export_rows = array();
+        foreach ($snippets as $snippet) {
+            if (! is_array($snippet)) {
+                continue;
+            }
+            foreach (array('snippet_content', 'snippet_title', 'snippet_vars', 'snippet_desc') as $field) {
+                if (isset($snippet[$field]) && is_string($snippet[$field])) {
+                    $snippet[$field] = stripslashes($snippet[$field]);
+                }
+            }
+            $export_rows[] = $snippet;
+        }
+
+        $payload = array(
+            'snippets' => $export_rows,
+        );
+
+        $json = wp_json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $json = apply_filters('post_snippets_export', $json);
+
+        if (! is_string($json) || $json === '') {
+            return '';
+        }
+
+        return $json;
     }
 
-    private function addGroupDetails($snippets)
+    /**
+     * @param mixed $ids Raw ID list.
+     * @return int[]
+     */
+    private static function normalize_ids($ids)
     {
+        $clean = array();
+        foreach ((array) $ids as $id) {
+            if (! is_scalar($id)) {
+                continue;
+            }
+            $id = absint($id);
+            if ($id > 0) {
+                $clean[] = $id;
+            }
+        }
 
-        global $wpdb;
+        return array_values(array_unique($clean));
+    }
 
-        $table_name = $wpdb->prefix . \PostSnippets::GROUP_TABLE_NAME;
+    /**
+     * Send a JSON download and stop. Nothing is stored on disk.
+     *
+     * @param string $body     JSON payload.
+     * @param string $filename Download filename.
+     * @return void
+     */
+    private function deliver_download($body, $filename)
+    {
+        if (headers_sent()) {
+            wp_die(esc_html__('There has been an Error', 'post-snippets'));
+        }
 
-        $group_details = $wpdb->get_results($wpdb->prepare("SELECT * from $table_name WHERE group_count > %d", 0), ARRAY_A);
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
 
-        $snippets['group_details'] = $group_details;
+        $filename = sanitize_file_name($filename);
+        $payload = json_decode( $body, true );
+        $encoded = wp_json_encode( is_array( $payload ) ? $payload : array() );
+        nocache_headers();
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . strlen( $encoded ));
+        echo wp_json_encode( is_array( $payload ) ? $payload : array() );
+        exit;
+    }
 
-        return $snippets;
+    /**
+     * Columns written to an export. Database ID is assigned on import.
+     *
+     * @return string[]
+     */
+    private static function snippet_fields()
+    {
+        return array(
+            'snippet_title',
+            'snippet_content',
+            'snippet_date',
+            'snippet_vars',
+            'snippet_desc',
+            'snippet_status',
+            'snippet_shortcode',
+            'snippet_php',
+            'snippet_wptexturize',
+            'snippet_rawhtml',
+        );
+    }
+
+    /**
+     * Keep snippet fields from a file. Older files also use title/snippet keys.
+     *
+     * @param array $snippet One decoded row.
+     * @return array
+     */
+    private static function only_snippet_fields($snippet)
+    {
+        $allowed = array_fill_keys(
+            array_merge(
+                self::snippet_fields(),
+                array('title', 'snippet', 'description', 'vars', 'shortcode', 'php', 'wptexturize')
+            ),
+            true
+        );
+
+        return array_intersect_key($snippet, $allowed);
+    }
+
+    /**
+     * Older exports used title/snippet keys and had no snippet_title column.
+     *
+     * @param array $imported_snippets Decoded snippet rows.
+     * @return bool
+     */
+    private static function is_legacy_import($imported_snippets)
+    {
+        foreach ($imported_snippets as $snippet) {
+            if (! is_array($snippet)) {
+                continue;
+            }
+
+            return isset($snippet['title']) && ! isset($snippet['snippet_title']);
+        }
+
+        return false;
+    }
+
+    /**
+     * Turn exported JSON into the array shape used by importAllSnippets().
+     *
+     * @param mixed $data JSON string or decoded array.
+     * @return array
+     */
+    private static function decode_import($data)
+    {
+        if (is_string($data)) {
+            $data = json_decode($data, true);
+        }
+
+        if (! is_array($data) || ! isset($data['snippets']) || ! is_array($data['snippets'])) {
+            return array();
+        }
+
+        $imported = array();
+        foreach ($data['snippets'] as $snippet) {
+            if (! is_array($snippet)) {
+                continue;
+            }
+
+            $has_title = (isset($snippet['snippet_title']) && $snippet['snippet_title'] !== '')
+                || (isset($snippet['title']) && $snippet['title'] !== '');
+            if (! $has_title) {
+                continue;
+            }
+
+            $imported[] = self::only_snippet_fields($snippet);
+        }
+
+        return $imported;
+    }
+
+    /**
+     * Read one uploaded JSON export from PHP's temporary upload.
+     *
+     * The file is never moved into the uploads directory.
+     *
+     * @param array $file A $_FILES entry.
+     * @return string|\WP_Error JSON payload.
+     */
+    /**
+     * Sanitized fields from the import upload.
+     *
+     * @return array
+     */
+    private static function uploaded_import_file() {
+        check_admin_referer( 'postsnippets_import', 'postsnippets_import_nonce' );
+
+        $file = array(
+            'name'     => isset( $_FILES['postsnippets_import_file']['name'] ) ? sanitize_file_name( wp_unslash( $_FILES['postsnippets_import_file']['name'] ) ) : '',
+            'type'     => isset( $_FILES['postsnippets_import_file']['type'] ) ? sanitize_mime_type( wp_unslash( $_FILES['postsnippets_import_file']['type'] ) ) : '',
+            'tmp_name' => isset( $_FILES['postsnippets_import_file']['tmp_name'] ) ? sanitize_text_field( wp_unslash( $_FILES['postsnippets_import_file']['tmp_name'] ) ) : '',
+            'error'    => isset( $_FILES['postsnippets_import_file']['error'] ) ? absint( $_FILES['postsnippets_import_file']['error'] ) : UPLOAD_ERR_NO_FILE,
+            'size'     => isset( $_FILES['postsnippets_import_file']['size'] ) ? absint( $_FILES['postsnippets_import_file']['size'] ) : 0,
+        );
+
+        return $file;
+    }
+
+    private static function read_uploaded_export($file)
+    {
+        if (
+            ! is_array($file)
+            || ! isset($file['tmp_name'], $file['name'], $file['error'])
+            || UPLOAD_ERR_OK !== (int) $file['error']
+        ) {
+            return new \WP_Error('post_snippets_upload', __('Upload failed.', 'post-snippets'));
+        }
+
+        $tmp = $file['tmp_name'];
+        $name = wp_unslash($file['name']);
+        $size = isset($file['size']) ? (int) $file['size'] : 0;
+
+        if (! is_string($tmp) || ! is_uploaded_file($tmp)) {
+            return new \WP_Error('post_snippets_upload', __('Upload failed.', 'post-snippets'));
+        }
+
+        if ($size < 2 || $size > self::MAX_IMPORT_BYTES) {
+            return new \WP_Error('post_snippets_upload', __('Upload failed.', 'post-snippets'));
+        }
+
+        $extension = strtolower(pathinfo((string) $name, PATHINFO_EXTENSION));
+        if ('json' !== $extension) {
+            return new \WP_Error(
+                'post_snippets_upload',
+                __('Unsupported File Type:', 'post-snippets')
+            );
+        }
+
+        $payload = file_get_contents($tmp);
+        if (! is_string($payload) || $payload === '') {
+            return new \WP_Error('post_snippets_upload', __('Upload failed.', 'post-snippets'));
+        }
+
+        if (substr($payload, 0, 3) === "\xEF\xBB\xBF") {
+            $payload = substr($payload, 3);
+        }
+
+        $decoded = json_decode($payload, true);
+        if (! is_array($decoded) || ! isset($decoded['snippets']) || ! is_array($decoded['snippets'])) {
+            return new \WP_Error('post_snippets_upload', __('Upload failed.', 'post-snippets'));
+        }
+
+        return $payload;
+    }
+
+
+    /**
+     * Remove export files left in uploads by older plugin versions.
+     *
+     * @return void
+     */
+    public static function delete_legacy_export_files()
+    {
+        $uploads = wp_upload_dir();
+        if (! empty($uploads['error']) || empty($uploads['basedir'])) {
+            return;
+        }
+
+        $base = wp_normalize_path(untrailingslashit($uploads['basedir']));
+        $dir = $base . '/post-snippets';
+        if (! is_dir($dir)) {
+            return;
+        }
+
+        $real_base = realpath($base);
+        $real_dir = realpath($dir);
+        if (false === $real_base || false === $real_dir) {
+            return;
+        }
+
+        $real_base = untrailingslashit(wp_normalize_path($real_base));
+        $real_dir = untrailingslashit(wp_normalize_path($real_dir));
+        $expected = $real_base . '/post-snippets';
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $real_dir = strtolower($real_dir);
+            $expected = strtolower($expected);
+        }
+        if ($real_dir !== $expected) {
+            return;
+        }
+
+        $entries = scandir($dir);
+        if (! is_array($entries)) {
+            return;
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $is_export_zip = (bool) preg_match('/^post-snippets-export-.+\.zip$/', $entry);
+            if (! $is_export_zip && ! in_array($entry, array('index.php', 'post-snippets-export.cfg'), true)) {
+                continue;
+            }
+            $path = $dir . '/' . $entry;
+            if (is_file($path)) {
+                wp_delete_file($path);
+            }
+        }
+
+        $remaining = array_diff(scandir($dir), array('.', '..'));
+        if (empty($remaining)) {
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+            WP_Filesystem();
+            global $wp_filesystem;
+            if ( $wp_filesystem ) {
+                $wp_filesystem->rmdir( $dir, false );
+            }
+        }
+    }
+
+    /**
+     * Whether the current user may import or export snippets.
+     *
+     * @return bool
+     */
+    private static function user_can_export()
+    {
+        if (current_user_can('manage_options')) {
+            return true;
+        }
+
+        if (defined('POST_SNIPPETS_ALLOW_EDIT_POSTS') && current_user_can('edit_posts')) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -581,22 +772,7 @@ class ImportExport
      */
     public static function set_export_name()
     {
-        $date_part = date('Y-m-d');
-        self::$FILE_ZIP = "post-snippets-export-{$date_part}.zip";
-    }
-
-    /**
-     * Generates the javascript to trigger the download of the file.
-     *
-     * @return void
-     */
-    public function psnippetsFooter()
-    {
-        $export = '<script type="text/javascript">
-                        jQuery(document).ready(function ($) {
-                            document.location = \'' . $this->downloadUrl . '\';
-                        });
-                   </script>';
-        echo $export;
+        $date_part = wp_date('Y-m-d');
+        self::$FILE_JSON = "post-snippets-export-{$date_part}.json";
     }
 }

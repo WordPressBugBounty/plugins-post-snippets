@@ -35,12 +35,12 @@ if ( ! defined( 'ABSPATH' ) ) exit;
   <div class="sab-plugins">
     <?php foreach($plugins as $plugin) : ?>
       <div class="sab-plugin">
-        <a target="_blank" href="<?php echo $plugin["url"] ?>">
-          <img src="<?php echo PS_URL . "assets/img/" , $plugin["image"] ?>" alt="Go to <?php echo $plugin["name"] ?>" />
+        <a target="_blank" href="<?php echo esc_url( $plugin['url'] ); ?>">
+          <img src="<?php echo esc_url( POST_SNIPPETS_URL . 'assets/img/' . $plugin['image'] ); ?>" alt="<?php echo esc_attr( sprintf( /* translators: %s is the plugin name. */ __( 'Go to %s', 'post-snippets' ), $plugin['name'] ) ); ?>" />
         </a>
-        <p><?php echo $plugin["description"] ?></p>
+        <p><?php echo esc_html( $plugin['description'] ); ?></p>
         <div class="sab-center">
-          <a target="_blank" class="button button-primary button-hero" href="<?php echo $plugin["url"] ?>"><?php _e('Read more') ?></a>
+          <a target="_blank" class="button button-primary button-hero" href="<?php echo esc_url( $plugin['url'] ); ?>"><?php esc_html_e( 'Read more', 'post-snippets' ); ?></a>
         </div>
       </div>
     <?php endforeach ?>

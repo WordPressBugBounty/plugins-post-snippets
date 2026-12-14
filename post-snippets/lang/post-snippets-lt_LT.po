@@ -115,8 +115,8 @@ msgstr "<strong>QT</strong><br/>Enables the snippet to be available as a quickta
 
 #@ post-snippets
 #: post-snippets.php:356
-msgid "<strong>About Post Snippets</strong><br/>Visit my <a href=\"http://coding.cglounge.com/wordpress-plugins/post-snippets/\">Post Snippets</a> page for additional information."
-msgstr "<strong>A propos de Rašyti Fragmentai</strong> <br/> Visitez la page de  <a href=\"http://coding.cglounge.com/wordpress-plugins/post-snippets/\">Visitez la puslapyje de</a>Visitez la puslapyje de"
+msgid "<strong>About Post Snippets</strong><br/>Visit the <a href=\"https://www.postsnippets.com/\">Post Snippets</a> page for additional information."
+msgstr "<strong>A propos de Rašyti Fragmentai</strong> <br/> Visitez la page de  <a href=\"https://www.postsnippets.com/\">Visitez la puslapyje de</a>Visitez la puslapyje de"
 
 #@ post-snippets
 #: tinymce/window.php:16

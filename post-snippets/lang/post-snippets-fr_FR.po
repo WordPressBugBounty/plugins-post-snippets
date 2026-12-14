@@ -116,8 +116,8 @@ msgstr "<strong>QT</strong><br/>Permet au snippet d'être disponible comme un qu
 
 #: post-snippets.php:356
 #@ post-snippets
-msgid "<strong>About Post Snippets</strong><br/>Visit my <a href=\"http://coding.cglounge.com/wordpress-plugins/post-snippets/\">Post Snippets</a> page for additional information."
-msgstr "<strong>A propos de Post Snippets</strong> <br/> Visitez la page de  <a href=\"http://coding.cglounge.com/wordpress-plugins/post-snippets/\">Post Snippets</a> pour plus d'informations."
+msgid "<strong>About Post Snippets</strong><br/>Visit the <a href=\"https://www.postsnippets.com/\">Post Snippets</a> page for additional information."
+msgstr "<strong>A propos de Post Snippets</strong> <br/> Visitez la page de  <a href=\"https://www.postsnippets.com/\">Post Snippets</a> pour plus d'informations."
 
 #: tinymce/window.php:16
 #@ post-snippets
