@@ -11,7 +11,7 @@
  * Plugin Name: Post Snippets
  * Plugin URI: https://www.postsnippets.com
  * Description: Create a library of reusable content and insert it into your posts and pages. Navigate to "Settings > Post Snippets" to get started.
- * Version: 4.2.6
+ * Version: 4.2.7
  * Author: Postsnippets
  * Author URI: https://www.postsnippets.com
  * License: GPL-2.0-or-later
@@ -138,7 +138,7 @@ if ( !function_exists( 'postsnippets_fs' ) ) {
         define( 'POST_SNIPPETS_MAIN_FILE', basename( __FILE__ ) );
     }
     if ( !defined( 'POST_SNIPPETS_VERSION' ) ) {
-        define( 'POST_SNIPPETS_VERSION', '4.2.6' );
+        define( 'POST_SNIPPETS_VERSION', '4.2.7' );
     }
     if ( !defined( 'POST_SNIPPETS_MAIN_FILE_PATH' ) ) {
         define( 'POST_SNIPPETS_MAIN_FILE_PATH', __FILE__ );

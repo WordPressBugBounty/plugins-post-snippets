@@ -873,7 +873,7 @@ class Edit {
                 <input  type="checkbox"
                         name="<?php echo esc_attr( $arguments['id'] )  ?>"
                         id="pspro_<?php echo esc_attr( $arguments['id'] ) ?>"
-                        value = "0"
+                        value = "1"
                         <?php echo ( ($is_checked)?esc_attr( 'checked' ):'' ) ?>
 
                 />
