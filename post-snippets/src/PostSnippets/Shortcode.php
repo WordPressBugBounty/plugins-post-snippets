@@ -46,7 +46,7 @@ class Shortcode
 
             add_shortcode( $snippet['snippet_title'], 
             function ( $atts, $content = null ) use ( $snippet ){
-                return wp_kses_post( (string) $this->evaluateSnippet( $snippet, $atts, $content ) );
+                return (string) $this->evaluateSnippet( $snippet, $atts, $content );
             });
         }    
     }
@@ -169,18 +169,17 @@ class Shortcode
                 }
             }            
             
-            $snippet_content = do_shortcode( stripslashes( $snippet_content ) );
+            $snippet_content = stripslashes( $snippet_content );
 
             // Variables from posts are always escaped. Render HTML allows the
-            // admin-authored body and PHP output to include post HTML. That
-            // output is still sanitized, including evaluated PHP.
+            // admin-authored body and PHP output to include post HTML. Sanitize
+            // that snippet-authored markup first, then expand nested shortcodes
+            // so callbacks keep the markup they generate (maps, embeds, etc.).
             if ( ! $render_raw_html ) {
-                $snippet_content = esc_html( $snippet_content );
-            } else {
-                $snippet_content = wp_kses_post( $snippet_content );
+                return esc_html( do_shortcode( $snippet_content ) );
             }
 
-            return $snippet_content;
+            return do_shortcode( self::ksesPostWithSvg( $snippet_content ) );
         }
     }
 
@@ -239,7 +238,10 @@ class Shortcode
                     $val = esc_url( $val );
                     break;
                 case 'html':
-                    $val = wp_kses_post( html_entity_decode( $val, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+                    $decoded_html = html_entity_decode( $val, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+                    $val = self::shouldAllowRawVariableValue( $render_raw_html )
+                        ? self::ksesPostWithSvg( $decoded_html )
+                        : wp_kses_post( $decoded_html );
                     break;
                 case 'text':
                     $val = esc_html( $val );
@@ -269,11 +271,15 @@ class Shortcode
 
         $val = html_entity_decode( $val, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 
+        if ( ! $render_raw_html ) {
+            return esc_html( $val );
+        }
+
         if ( self::shouldAllowRawVariableValue( $render_raw_html ) ) {
             return $val;
         }
 
-        return esc_html( $val );
+        return wp_kses_post( $val );
     }
 
     /**
@@ -321,12 +327,18 @@ class Shortcode
      */
     private static function isRenderingStoredPostContent()
     {
-        if ( doing_filter( 'the_content' ) ) {
+        if ( doing_filter( 'the_content' ) || doing_filter( 'get_the_excerpt' ) || doing_filter( 'the_excerpt' ) ) {
             return true;
         }
 
+        $post_render_functions = array(
+            'render_block_core_latest_posts',
+            'render_block_core_post_content',
+            'render_block_core_post_excerpt',
+        );
+
         foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 20 ) as $frame ) {
-            if ( isset( $frame['function'] ) && 'render_block_core_latest_posts' === $frame['function'] ) {
+            if ( isset( $frame['function'] ) && in_array( $frame['function'], $post_render_functions, true ) ) {
                 return true;
             }
         }
@@ -451,5 +463,578 @@ class Shortcode
         }
 
         return array();
+    }
+
+    /**
+     * Sanitize snippet-authored markup with post HTML plus iframe, style, SVG, and form tags.
+     *
+     * @param string $content Snippet markup before nested shortcodes run.
+     * @return string
+     */
+    public static function ksesPostWithSvg( $content )
+    {
+        return wp_kses( (string) $content, self::getAllowedHtml() );
+    }
+
+    /**
+     * Build the allowed HTML map for snippet output, extending post tags with SVG, forms, iframe, and style.
+     *
+     * @return array<string, array<string, bool>>
+     */
+    public static function getAllowedHtml()
+    {
+        static $allowed_html = null;
+
+        if ( null !== $allowed_html ) {
+            return $allowed_html;
+        }
+
+        $global_attrs = array(
+            'id'               => true,
+            'class'            => true,
+            'style'            => true,
+            'title'            => true,
+            'role'             => true,
+            'tabindex'         => true,
+            'hidden'           => true,
+            'dir'              => true,
+            'lang'             => true,
+            'aria-hidden'      => true,
+            'aria-label'       => true,
+            'aria-labelledby'  => true,
+            'aria-describedby' => true,
+            'aria-expanded'    => true,
+            'aria-controls'    => true,
+            'aria-current'     => true,
+            'aria-live'        => true,
+        );
+
+        $svg_common = array_merge(
+            $global_attrs,
+            array(
+                'fill'             => true,
+                'fill-opacity'     => true,
+                'fill-rule'        => true,
+                'stroke'           => true,
+                'stroke-width'     => true,
+                'stroke-linecap'   => true,
+                'stroke-linejoin'  => true,
+                'stroke-miterlimit'=> true,
+                'stroke-dasharray' => true,
+                'stroke-dashoffset'=> true,
+                'stroke-opacity'   => true,
+                'opacity'          => true,
+                'transform'        => true,
+                'clip-path'        => true,
+                'clip-rule'        => true,
+                'mask'             => true,
+                'filter'           => true,
+                'display'          => true,
+                'visibility'       => true,
+                'color'            => true,
+                'vector-effect'    => true,
+                'shape-rendering'  => true,
+            )
+        );
+
+        $svg_tags = array(
+            'svg' => array_merge(
+                $svg_common,
+                array(
+                    'xmlns'               => true,
+                    'xmlns:xlink'         => true,
+                    'version'             => true,
+                    'width'               => true,
+                    'height'              => true,
+                    'viewbox'             => true,
+                    'preserveaspectratio' => true,
+                    'x'                   => true,
+                    'y'                   => true,
+                    'role'                => true,
+                    'aria-hidden'         => true,
+                    'aria-label'          => true,
+                    'aria-labelledby'     => true,
+                    'focusable'           => true,
+                    'tabindex'            => true,
+                )
+            ),
+            'g'     => $svg_common,
+            'path'  => array_merge(
+                $svg_common,
+                array(
+                    'd'          => true,
+                    'pathlength' => true,
+                )
+            ),
+            'circle' => array_merge(
+                $svg_common,
+                array(
+                    'cx' => true,
+                    'cy' => true,
+                    'r'  => true,
+                )
+            ),
+            'ellipse' => array_merge(
+                $svg_common,
+                array(
+                    'cx' => true,
+                    'cy' => true,
+                    'rx' => true,
+                    'ry' => true,
+                )
+            ),
+            'rect' => array_merge(
+                $svg_common,
+                array(
+                    'x'      => true,
+                    'y'      => true,
+                    'width'  => true,
+                    'height' => true,
+                    'rx'     => true,
+                    'ry'     => true,
+                )
+            ),
+            'line' => array_merge(
+                $svg_common,
+                array(
+                    'x1' => true,
+                    'y1' => true,
+                    'x2' => true,
+                    'y2' => true,
+                )
+            ),
+            'polyline' => array_merge(
+                $svg_common,
+                array(
+                    'points' => true,
+                )
+            ),
+            'polygon' => array_merge(
+                $svg_common,
+                array(
+                    'points' => true,
+                )
+            ),
+            'text' => array_merge(
+                $svg_common,
+                array(
+                    'x'                  => true,
+                    'y'                  => true,
+                    'dx'                 => true,
+                    'dy'                 => true,
+                    'text-anchor'        => true,
+                    'dominant-baseline'  => true,
+                    'alignment-baseline' => true,
+                    'font-family'        => true,
+                    'font-size'          => true,
+                    'font-weight'        => true,
+                    'font-style'         => true,
+                    'letter-spacing'     => true,
+                )
+            ),
+            'tspan' => array_merge(
+                $svg_common,
+                array(
+                    'x'                  => true,
+                    'y'                  => true,
+                    'dx'                 => true,
+                    'dy'                 => true,
+                    'text-anchor'        => true,
+                    'dominant-baseline'  => true,
+                    'alignment-baseline' => true,
+                    'font-family'        => true,
+                    'font-size'          => true,
+                    'font-weight'        => true,
+                    'font-style'         => true,
+                    'letter-spacing'     => true,
+                )
+            ),
+            'defs' => $svg_common,
+            'symbol' => array_merge(
+                $svg_common,
+                array(
+                    'viewbox'             => true,
+                    'preserveaspectratio' => true,
+                    'x'                   => true,
+                    'y'                   => true,
+                    'width'               => true,
+                    'height'              => true,
+                )
+            ),
+            'use' => array_merge(
+                $svg_common,
+                array(
+                    'href'       => true,
+                    'xlink:href' => true,
+                    'x'          => true,
+                    'y'          => true,
+                    'width'      => true,
+                    'height'     => true,
+                )
+            ),
+            'clippath' => array(
+                'id'            => true,
+                'class'         => true,
+                'clippathunits' => true,
+                'transform'     => true,
+            ),
+            'mask' => array(
+                'id'               => true,
+                'class'            => true,
+                'x'                => true,
+                'y'                => true,
+                'width'            => true,
+                'height'           => true,
+                'maskunits'        => true,
+                'maskcontentunits' => true,
+            ),
+            'lineargradient' => array(
+                'id'                => true,
+                'class'             => true,
+                'x1'                => true,
+                'y1'                => true,
+                'x2'                => true,
+                'y2'                => true,
+                'gradientunits'     => true,
+                'gradienttransform' => true,
+                'spreadmethod'      => true,
+                'href'              => true,
+                'xlink:href'        => true,
+            ),
+            'radialgradient' => array(
+                'id'                => true,
+                'class'             => true,
+                'cx'                => true,
+                'cy'                => true,
+                'r'                 => true,
+                'fx'                => true,
+                'fy'                => true,
+                'fr'                => true,
+                'gradientunits'     => true,
+                'gradienttransform' => true,
+                'spreadmethod'      => true,
+                'href'              => true,
+                'xlink:href'        => true,
+            ),
+            'stop' => array(
+                'id'           => true,
+                'class'        => true,
+                'offset'       => true,
+                'stop-color'   => true,
+                'stop-opacity' => true,
+                'style'        => true,
+            ),
+            'pattern' => array(
+                'id'                  => true,
+                'class'               => true,
+                'x'                   => true,
+                'y'                   => true,
+                'width'               => true,
+                'height'              => true,
+                'patternunits'        => true,
+                'patterncontentunits' => true,
+                'patterntransform'    => true,
+                'viewbox'             => true,
+                'preserveaspectratio' => true,
+                'href'                => true,
+                'xlink:href'          => true,
+            ),
+            'title' => array(
+                'id'    => true,
+                'class' => true,
+            ),
+            'desc' => array(
+                'id'    => true,
+                'class' => true,
+            ),
+            'marker' => array_merge(
+                $svg_common,
+                array(
+                    'markerwidth'  => true,
+                    'markerheight' => true,
+                    'refx'         => true,
+                    'refy'         => true,
+                    'orient'       => true,
+                    'markerunits'  => true,
+                    'viewbox'      => true,
+                )
+            ),
+            'image' => array_merge(
+                $svg_common,
+                array(
+                    'href'                => true,
+                    'xlink:href'          => true,
+                    'x'                   => true,
+                    'y'                   => true,
+                    'width'               => true,
+                    'height'              => true,
+                    'preserveaspectratio' => true,
+                )
+            ),
+            'filter' => array(
+                'id'          => true,
+                'class'       => true,
+                'x'           => true,
+                'y'           => true,
+                'width'       => true,
+                'height'      => true,
+                'filterunits' => true,
+            ),
+            'fegaussianblur' => array(
+                'in'           => true,
+                'stddeviation' => true,
+                'result'       => true,
+            ),
+            'feoffset' => array(
+                'in'     => true,
+                'dx'     => true,
+                'dy'     => true,
+                'result' => true,
+            ),
+            'feblend' => array(
+                'in'     => true,
+                'in2'    => true,
+                'mode'   => true,
+                'result' => true,
+            ),
+            'fecolormatrix' => array(
+                'in'     => true,
+                'type'   => true,
+                'values' => true,
+                'result' => true,
+            ),
+            'femerge' => array(
+                'result' => true,
+            ),
+            'femergenode' => array(
+                'in' => true,
+            ),
+        );
+
+        $form_tags = array(
+            'form' => array(
+                'id'             => true,
+                'class'          => true,
+                'style'          => true,
+                'action'         => true,
+                'method'         => true,
+                'enctype'        => true,
+                'accept-charset' => true,
+                'target'         => true,
+                'name'           => true,
+                'novalidate'     => true,
+                'autocomplete'   => true,
+                'rel'            => true,
+                'role'           => true,
+                'aria-label'     => true,
+                'aria-labelledby'=> true,
+            ),
+            'input' => array(
+                'id'               => true,
+                'class'            => true,
+                'style'            => true,
+                'type'             => true,
+                'name'             => true,
+                'value'            => true,
+                'placeholder'      => true,
+                'checked'          => true,
+                'disabled'         => true,
+                'readonly'         => true,
+                'required'         => true,
+                'multiple'         => true,
+                'autocomplete'     => true,
+                'autofocus'        => true,
+                'min'              => true,
+                'max'              => true,
+                'step'             => true,
+                'minlength'        => true,
+                'maxlength'        => true,
+                'pattern'          => true,
+                'size'             => true,
+                'accept'           => true,
+                'alt'              => true,
+                'src'              => true,
+                'width'            => true,
+                'height'           => true,
+                'list'             => true,
+                'form'             => true,
+                'tabindex'         => true,
+                'aria-label'       => true,
+                'aria-labelledby'  => true,
+                'aria-describedby' => true,
+                'aria-required'    => true,
+            ),
+            'select' => array(
+                'id'               => true,
+                'class'            => true,
+                'style'            => true,
+                'name'             => true,
+                'multiple'         => true,
+                'size'             => true,
+                'disabled'         => true,
+                'required'         => true,
+                'autocomplete'     => true,
+                'autofocus'        => true,
+                'form'             => true,
+                'tabindex'         => true,
+                'aria-label'       => true,
+                'aria-labelledby'  => true,
+                'aria-describedby' => true,
+                'aria-required'    => true,
+            ),
+            'option' => array(
+                'id'       => true,
+                'class'    => true,
+                'value'    => true,
+                'selected' => true,
+                'disabled' => true,
+                'label'    => true,
+            ),
+            'optgroup' => array(
+                'id'       => true,
+                'class'    => true,
+                'label'    => true,
+                'disabled' => true,
+            ),
+            'textarea' => array(
+                'id'               => true,
+                'class'            => true,
+                'style'            => true,
+                'name'             => true,
+                'rows'             => true,
+                'cols'             => true,
+                'placeholder'      => true,
+                'disabled'         => true,
+                'readonly'         => true,
+                'required'         => true,
+                'minlength'        => true,
+                'maxlength'        => true,
+                'wrap'             => true,
+                'autocomplete'     => true,
+                'autofocus'        => true,
+                'form'             => true,
+                'tabindex'         => true,
+                'aria-label'       => true,
+                'aria-labelledby'  => true,
+                'aria-describedby' => true,
+                'aria-required'    => true,
+            ),
+            'fieldset' => array(
+                'id'       => true,
+                'class'    => true,
+                'style'    => true,
+                'disabled' => true,
+                'form'     => true,
+                'name'     => true,
+            ),
+            'legend' => array(
+                'id'    => true,
+                'class' => true,
+                'style' => true,
+            ),
+            'datalist' => array(
+                'id'    => true,
+                'class' => true,
+            ),
+            'output' => array_merge(
+                $global_attrs,
+                array(
+                    'for'  => true,
+                    'form' => true,
+                    'name' => true,
+                )
+            ),
+            'progress' => array_merge(
+                $global_attrs,
+                array(
+                    'max'   => true,
+                    'value' => true,
+                )
+            ),
+            'meter' => array_merge(
+                $global_attrs,
+                array(
+                    'value'   => true,
+                    'min'     => true,
+                    'max'     => true,
+                    'low'     => true,
+                    'high'    => true,
+                    'optimum' => true,
+                )
+            ),
+        );
+
+        $html5_extra_tags = array(
+            'picture' => $global_attrs,
+            'source'  => array(
+                'src'    => true,
+                'srcset' => true,
+                'sizes'  => true,
+                'media'  => true,
+                'type'   => true,
+                'width'  => true,
+                'height' => true,
+            ),
+            'canvas' => array_merge(
+                $global_attrs,
+                array(
+                    'width'  => true,
+                    'height' => true,
+                )
+            ),
+            'iframe' => array_merge(
+                $global_attrs,
+                array(
+                    'src'             => true,
+                    'name'            => true,
+                    'width'           => true,
+                    'height'          => true,
+                    'allow'           => true,
+                    'allowfullscreen' => true,
+                    'frameborder'     => true,
+                    'loading'         => true,
+                    'referrerpolicy'  => true,
+                    'sandbox'         => true,
+                )
+            ),
+            'dialog' => array_merge(
+                $global_attrs,
+                array(
+                    'open' => true,
+                )
+            ),
+            'time' => array_merge(
+                $global_attrs,
+                array(
+                    'datetime' => true,
+                )
+            ),
+            'data' => array_merge(
+                $global_attrs,
+                array(
+                    'value' => true,
+                )
+            ),
+            'wbr'      => $global_attrs,
+            'bdi'      => $global_attrs,
+            'search'   => $global_attrs,
+            'template' => $global_attrs,
+            'slot'     => array_merge(
+                $global_attrs,
+                array(
+                    'name' => true,
+                )
+            ),
+            'noscript' => $global_attrs,
+            'style'    => array(
+                'type'   => true,
+                'media'  => true,
+                'scoped' => true,
+            ),
+        );
+
+        $allowed_html = array_merge( wp_kses_allowed_html( 'post' ), $svg_tags, $form_tags, $html5_extra_tags );
+
+        return $allowed_html;
     }
 }

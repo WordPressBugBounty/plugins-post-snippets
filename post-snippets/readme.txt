@@ -4,7 +4,7 @@ Tags: snippets, shortcodes, reusable content, html, php
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 4.2.7
+Stable tag: 4.2.8
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -140,6 +140,13 @@ The snippet editor uses the CodeMirror copy shipped with WordPress (`wp.codeEdit
 The block editor script is `src/blocks/blocks.build.js`. It uses the WordPress packages `wp.blocks`, `wp.element`, and `wp.components`.
 
 == Changelog ==
+
+= Version 4.2.8 - 22 Dec 2026 =
+ * Security: Hardened snippet variable sanitization to prevent Stored XSS.
+ * Bug Fix: Aligned Gutenberg block render output sanitization with shortcode output.
+ * Bug Fix: Preserved safe inline SVG, HTML5, and form elements in rendered shortcode and block output when "Render HTML" is enabled.
+ * Bug Fix: Nested shortcodes inside snippets render again.
+ * Bug Fix: iframe and style tags render when "Render HTML" is enabled.
 
 = Version 4.2.7 - 15 Dec 2026 =
  * Bug Fix: Fixed the "Render HTML" checkbox in the snippet editor not saving when enabled.

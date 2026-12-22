@@ -122,7 +122,7 @@ class Admin
             'editor_script' => 'post-snippets-block',
             // 'render_callback'   => array($this, 'render_block_content'),
             'render_callback' => function ($attributes) {
-                return wp_kses_post( (string) PSallSnippets::render_block_content( $attributes ) );
+                return (string) PSallSnippets::render_block_content( $attributes );
             },
         ));
 
@@ -816,7 +816,7 @@ class Admin
 
                 printf( '<br/><strong>%s:</strong><br/>', esc_html__( 'Snippet', 'post-snippets' ) );
                 if ($render) {
-                    echo wp_kses_post( do_shortcode( $snippet['snippet'] ) );
+                    echo do_shortcode( Shortcode::ksesPostWithSvg( $snippet['snippet'] ) );
                 } else {
                     echo '<code>';
                     echo nl2br( esc_html( $snippet['snippet'] ) );

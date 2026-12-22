@@ -880,7 +880,7 @@ class Edit {
 
             <?php
             echo '<label>';
-            esc_html_e( 'When enabled, the snippet template and untyped variable values can render HTML. Disable this to print output as visible text. On posts by authors without unfiltered HTML (for example Contributors), variable values are always escaped; use a typed variable such as {name:html} when HTML is required there.', 'post-snippets' );
+            esc_html_e( 'When enabled, the snippet template and variable values render safe HTML. Disable this to print output as visible text. On posts by authors without unfiltered HTML (for example Contributors), variable values are sanitized with wp_kses_post to prevent XSS.', 'post-snippets' );
             echo '</label>';
             return;
         }
