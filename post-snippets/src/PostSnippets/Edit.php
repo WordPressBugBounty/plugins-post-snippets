@@ -65,6 +65,11 @@ class Edit {
             }
 
             if( !empty(self::$snippet_id) ){
+                if ( ! \PostSnippets::current_user_can_modify_snippet( self::$snippet_id ) ) {
+                    wp_safe_redirect( admin_url( 'admin.php?page=post-snippets' ) );
+                    exit;
+                }
+
                 self::$editSnippetPage = true;
             }
 
@@ -819,18 +824,20 @@ class Edit {
                             )
                         );
 
-        add_settings_field( 'snippet_php',
-                            __('PHP Code:','post-snippets'),
-                            array( \PostSnippets::EDIT_CLASS, 'add_section_fields' ),
-                            'post-snippets-edit',
-                            'pspro_edit_snippet',
-                            // 'snippet_php'
-                            array(
-                                'id'          => 'snippet_php',
-                                'label_for'   => 'pspro_snippet_php',
-                                'description' => __( 'Enable PHP Rendering For This Snippet', 'post-snippets' )
-                            )
-                        );
+        if ( ! defined( 'POST_SNIPPETS_DISABLE_PHP' ) && \PostSnippets::current_user_can_manage_php_snippets() ) {
+            add_settings_field( 'snippet_php',
+                                __('PHP Code:','post-snippets'),
+                                array( \PostSnippets::EDIT_CLASS, 'add_section_fields' ),
+                                'post-snippets-edit',
+                                'pspro_edit_snippet',
+                                // 'snippet_php'
+                                array(
+                                    'id'          => 'snippet_php',
+                                    'label_for'   => 'pspro_snippet_php',
+                                    'description' => __( 'Enable PHP Rendering For This Snippet', 'post-snippets' )
+                                )
+                            );
+        }
 
 
         add_settings_field( 'snippet_wptexturize',
@@ -1361,6 +1368,17 @@ class Edit {
 
                 }
 
+                if ( ! \PostSnippets::current_user_can_manage_php_snippets() ) {
+                    if ( self::$editSnippetPage && ! \PostSnippets::current_user_can_modify_snippet( self::$snippet_id ) ) {
+                        printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__( 'You do not have permission to edit PHP snippets', 'post-snippets' ) );
+                        return;
+                    }
+
+                    if ( (int) $snippet_php === 1 ) {
+                        $snippet_php = 0;
+                    }
+                }
+
             //****************************** END *********************************** */
 
 
@@ -1655,7 +1673,11 @@ class Edit {
             }
             $table_name = $wpdb->prefix.\PostSnippets::TABLE_NAME;
 
-            $snippet_php = PSallSnippets::get_snippet_php($imported_snippet['snippet_php']);
+            $snippet_php = PSallSnippets::get_snippet_php($imported_snippet['snippet_php'] ?? $imported_snippet['php'] ?? 0);
+
+            if ( ! \PostSnippets::current_user_can_import_snippet_type( $snippet_php ) ) {
+                return false;
+            }
 
             // Sanitize imported snippet content to prevent XSS
             $sanitized_content = self::sanitize_snippet_content(

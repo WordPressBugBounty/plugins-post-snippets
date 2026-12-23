@@ -9,6 +9,7 @@ You can add constants to wp-config.php or the theme’s functions.php file to co
 </p>
 
 <pre><code>// Allow users with edit_posts capability access to the Post Snippets admin.
+// PHP snippets remain administrator-only.
 define('POST_SNIPPETS_ALLOW_EDIT_POSTS', true);
 
 // Disable PHP Execution in snippets, and removes the options from admin.

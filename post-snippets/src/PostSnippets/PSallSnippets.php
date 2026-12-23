@@ -55,12 +55,16 @@ if (class_exists('PostSnippets')) {
 
             $page = Edit::get_snippet_page($item['snippet_php']);
 
-            $actions = array(
-                'edit' => sprintf('<a href="?page=%s&action=%s&snippet=%s&_wpnonce=%s">%s</a>', esc_attr($page), 'edit', $item['ID'], $action_nonce, esc_attr__('Edit', 'post-snippets')),
-                'delete' => sprintf('<button class="link_style_button red" type=%s name=%s value=%s>%s</button>', esc_attr('submit'), 'delete', $item['ID'], esc_attr__('Delete', 'post-snippets')),
-                'status' => sprintf('<button class="link_style_button" type=%s name=%s value=%s>%s</button>', esc_attr('submit'), sanitize_title($snippet_status), $item['ID'], $snippet_status),
-                'duplicate' => sprintf('<button class="link_style_button" type=%s name=%s value=%s>%s</button>', esc_attr('submit'), 'duplicate', $item['ID'], esc_attr__('Duplicate', 'post-snippets')),
-            );
+            $actions = array();
+
+            if ( \PostSnippets::current_user_can_modify_snippet( $item['ID'] ) ) {
+                $actions = array(
+                    'edit' => sprintf('<a href="?page=%s&action=%s&snippet=%s&_wpnonce=%s">%s</a>', esc_attr($page), 'edit', $item['ID'], $action_nonce, esc_attr__('Edit', 'post-snippets')),
+                    'delete' => sprintf('<button class="link_style_button red" type=%s name=%s value=%s>%s</button>', esc_attr('submit'), 'delete', $item['ID'], esc_attr__('Delete', 'post-snippets')),
+                    'status' => sprintf('<button class="link_style_button" type=%s name=%s value=%s>%s</button>', esc_attr('submit'), sanitize_title($snippet_status), $item['ID'], $snippet_status),
+                    'duplicate' => sprintf('<button class="link_style_button" type=%s name=%s value=%s>%s</button>', esc_attr('submit'), 'duplicate', $item['ID'], esc_attr__('Duplicate', 'post-snippets')),
+                );
+            }
 
             return sprintf( '%1$s %2$s', esc_html( $item['snippet_title'] ), $this->row_actions( $actions ) );
         }
@@ -329,7 +333,9 @@ if (class_exists('PostSnippets')) {
 
                 $snippet_id = intval($_REQUEST['delete']);
 
-                if ($this->delete_snippet($snippet_id)) {
+                if ( ! \PostSnippets::current_user_can_modify_snippet( $snippet_id ) ) {
+                    printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
+                } elseif ($this->delete_snippet($snippet_id)) {
                     printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__('Snippet Deleted', 'post-snippets'));
                 } else {
                     printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
@@ -341,7 +347,9 @@ if (class_exists('PostSnippets')) {
 
                 $snippet_id = intval($_REQUEST['deactivate']);
 
-                if ($this->change_snippet_status($snippet_id, 0)) {
+                if ( ! \PostSnippets::current_user_can_modify_snippet( $snippet_id ) ) {
+                    printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
+                } elseif ($this->change_snippet_status($snippet_id, 0)) {
                     printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__('Snippet Deactivated', 'post-snippets'));
                 } else {
                     printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
@@ -352,7 +360,9 @@ if (class_exists('PostSnippets')) {
 
                 $snippet_id = intval($_REQUEST['activate']);
 
-                if ($this->change_snippet_status($snippet_id, 1)) {
+                if ( ! \PostSnippets::current_user_can_modify_snippet( $snippet_id ) ) {
+                    printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
+                } elseif ($this->change_snippet_status($snippet_id, 1)) {
                     printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__('Snippet Activated', 'post-snippets'));
                 } else {
                     printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
@@ -363,7 +373,9 @@ if (class_exists('PostSnippets')) {
 
                 $snippet_id = intval($_REQUEST['duplicate']);
 
-                if ($this->duplicate_snippet($snippet_id)) {
+                if ( ! \PostSnippets::current_user_can_modify_snippet( $snippet_id ) ) {
+                    printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
+                } elseif ($this->duplicate_snippet($snippet_id)) {
                     printf('<div class="notice notice-success is-dismissible"><p>%s..</p></div>', esc_html__('Snippet Duplicated', 'post-snippets'));
                 } else {
                     printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
@@ -498,6 +510,10 @@ if (class_exists('PostSnippets')) {
             $current_time = current_time( 'mysql' );
             $snippet_id   = absint( $snippet_id );
 
+            if ( ! \PostSnippets::current_user_can_modify_snippet( $snippet_id ) ) {
+                return false;
+            }
+
             $snippet_title = $wpdb->get_var( $wpdb->prepare( 'SELECT snippet_title FROM %i WHERE ID = %d', $table_name, $snippet_id ) );
             $snippet_title = Edit::number_duplicate_snippet_title( (string) $snippet_title );
             $snippet_title = trim( $snippet_title );
@@ -559,6 +575,13 @@ if (class_exists('PostSnippets')) {
             if ($action && !empty($snippet_ids)) {
 
                 check_admin_referer('pspro_all_snippets', 'pspro_all_snippets_nonce');
+
+                $snippet_ids = array_values( array_filter( $snippet_ids, array( '\PostSnippets', 'current_user_can_modify_snippet' ) ) );
+
+                if ( empty( $snippet_ids ) ) {
+                    printf('<div class="notice notice-error is-dismissible"><p>%s..</p></div>', esc_html__('There has been an Error', 'post-snippets'));
+                    return;
+                }
 
                 if ($action == 'enable') {
 

@@ -338,6 +338,14 @@ class ImportExport
 
         $snippet_php = PSallSnippets::get_snippet_php($imported_snippet['snippet_php'] ?? $imported_snippet['php']);
 
+        if ( ! \PostSnippets::current_user_can_import_snippet_type( $snippet_php ) ) {
+            return false;
+        }
+
+        if ( ! empty( $snippet_found['ID'] ) && ! \PostSnippets::current_user_can_modify_snippet( $snippet_found['ID'] ) ) {
+            return false;
+        }
+
         // Sanitize snippet content before updating
         $content_to_update = $imported_snippet['snippet_content'] ?? addslashes($imported_snippet['snippet'] ?? '');
         $sanitized_content = Edit::sanitize_snippet_content($content_to_update, $snippet_php);

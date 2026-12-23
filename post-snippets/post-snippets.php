@@ -11,7 +11,7 @@
  * Plugin Name: Post Snippets
  * Plugin URI: https://www.postsnippets.com
  * Description: Create a library of reusable content and insert it into your posts and pages. Navigate to "Settings > Post Snippets" to get started.
- * Version: 4.2.8
+ * Version: 4.2.9
  * Author: Postsnippets
  * Author URI: https://www.postsnippets.com
  * License: GPL-2.0-or-later
@@ -138,7 +138,7 @@ if ( !function_exists( 'postsnippets_fs' ) ) {
         define( 'POST_SNIPPETS_MAIN_FILE', basename( __FILE__ ) );
     }
     if ( !defined( 'POST_SNIPPETS_VERSION' ) ) {
-        define( 'POST_SNIPPETS_VERSION', '4.2.8' );
+        define( 'POST_SNIPPETS_VERSION', '4.2.9' );
     }
     if ( !defined( 'POST_SNIPPETS_MAIN_FILE_PATH' ) ) {
         define( 'POST_SNIPPETS_MAIN_FILE_PATH', __FILE__ );
@@ -233,6 +233,69 @@ if ( !function_exists( 'postsnippets_fs' ) ) {
             $fileName .= str_replace( '_', DIRECTORY_SEPARATOR, $className );
 
             require 'src' . DIRECTORY_SEPARATOR . $fileName . '.php';
+        }
+
+        /**
+         * Whether the current user may create or manage PHP snippets.
+         *
+         * POST_SNIPPETS_ALLOW_EDIT_POSTS can grant edit_posts users access to
+         * HTML snippets. PHP snippet management stays administrator-only.
+         *
+         * @return bool
+         */
+        public static function current_user_can_manage_php_snippets()
+        {
+            return current_user_can( 'manage_options' );
+        }
+
+        /**
+         * Whether a stored snippet is a PHP snippet.
+         *
+         * @param int $snippet_id Snippet ID.
+         * @return bool
+         */
+        public static function snippet_is_php( $snippet_id )
+        {
+            $snippet_id = absint( $snippet_id );
+            if ( $snippet_id < 1 ) {
+                return false;
+            }
+
+            global $wpdb;
+            $table_name = $wpdb->prefix . self::TABLE_NAME;
+            $snippet_php = $wpdb->get_var( $wpdb->prepare( 'SELECT snippet_php FROM %i WHERE ID = %d', $table_name, $snippet_id ) );
+
+            return (int) $snippet_php === 1;
+        }
+
+        /**
+         * Whether the current user may modify a stored snippet.
+         *
+         * @param int $snippet_id Snippet ID.
+         * @return bool
+         */
+        public static function current_user_can_modify_snippet( $snippet_id )
+        {
+            if ( self::snippet_is_php( $snippet_id ) && ! self::current_user_can_manage_php_snippets() ) {
+                return false;
+            }
+
+            return true;
+        }
+
+        /**
+         * Whether an imported snippet type is allowed for the current user.
+         *
+         * @param mixed $snippet_php Imported snippet type.
+         * @return bool
+         */
+        public static function current_user_can_import_snippet_type( $snippet_php )
+        {
+            if ( (int) $snippet_php === 1 && ! self::current_user_can_manage_php_snippets() ) {
+                return false;
+            }
+
+            return true;
         }
 
         // -------------------------------------------------------------------------

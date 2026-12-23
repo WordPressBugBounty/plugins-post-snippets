@@ -123,6 +123,10 @@ class DBTable{
 
                 $snippet_php = PSallSnippets::get_snippet_php($snippet["php"]);
 
+                if ( ! \PostSnippets::current_user_can_import_snippet_type( $snippet_php ) ) {
+                    continue;
+                }
+
                 // Sanitize snippet content before inserting
                 $snippet_content = Edit::sanitize_snippet_content(
                     $snippet["snippet"] ?? '', 

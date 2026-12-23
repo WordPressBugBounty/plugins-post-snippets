@@ -60,7 +60,7 @@ class Help
             'content' => $this->content('help/post')
             )
         );
-        if (!defined('POST_SNIPPETS_DISABLE_PHP')) {
+        if (!defined('POST_SNIPPETS_DISABLE_PHP') && \PostSnippets::current_user_can_manage_php_snippets()) {
             $screen->add_help_tab(
                 array(
                 'id'      => 'php-plugin-help',
